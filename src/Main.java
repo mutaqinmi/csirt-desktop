@@ -1,12 +1,38 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
+import cyberrespond.repository.JdbcAnalisRepository;
+import cyberrespond.repository.JdbcInsidenRepository;
+import cyberrespond.repository.KoneksiDatabase;
+import cyberrespond.service.InsidenManager;
+import java.sql.SQLException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
+import ui.MainFrame;
 
-/**
- *
- * @author mutaqinmi
- */
 public class Main {
-    
+
+    private static final Logger LOGGER = Logger.getLogger(Main.class.getName());
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(Main::start);
+    }
+
+    private static void start() {
+        try {
+            KoneksiDatabase database = KoneksiDatabase.getInstance();
+            database.inisialisasiSkema();
+            JdbcAnalisRepository analisRepository = new JdbcAnalisRepository(database);
+            JdbcInsidenRepository insidenRepository =
+                    new JdbcInsidenRepository(database, analisRepository);
+            InsidenManager manager = new InsidenManager(insidenRepository, analisRepository);
+            new MainFrame(manager).setVisible(true);
+        } catch (SQLException | IllegalStateException ex) {
+            LOGGER.log(Level.SEVERE, "CyberRespond gagal diinisialisasi.", ex);
+            JOptionPane.showMessageDialog(
+                    null,
+                    "Aplikasi gagal membuka database.\n" + ex.getMessage(),
+                    "Inisialisasi gagal",
+                    JOptionPane.ERROR_MESSAGE);
+        }
+    }
 }

@@ -1,0 +1,12 @@
+package cyberrespond.model;
+
+public enum JenisTindakan {
+    ISOLASI_PERANGKAT,
+    BLOKIR_IP,
+    RESET_KREDENSIAL,
+    PATCH_SISTEM,
+    PULIHKAN_BACKUP,
+    AKTIFKAN_RATE_LIMIT,
+    NOTIFIKASI_PENGGUNA,
+    ANALISIS_FORENSIK
+}
