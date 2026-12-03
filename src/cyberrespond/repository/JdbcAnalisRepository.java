@@ -3,6 +3,7 @@ package cyberrespond.repository;
 import cyberrespond.model.Analis;
 import cyberrespond.model.AnalisJunior;
 import cyberrespond.model.AnalisSenior;
+import cyberrespond.model.KategoriAncaman;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 public class JdbcAnalisRepository implements AnalisRepository {
 
@@ -30,7 +32,7 @@ public class JdbcAnalisRepository implements AnalisRepository {
             return Optional.of(cached);
         }
 
-        String sql = "SELECT id, nama, level FROM analis WHERE id = ?";
+        String sql = "SELECT id, nama, level, spesialisasi FROM analis WHERE id = ?";
         try (Connection connection = database.getKoneksi();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, id);
@@ -41,7 +43,8 @@ public class JdbcAnalisRepository implements AnalisRepository {
                 Analis analis = buatAnalis(
                         result.getInt("id"),
                         result.getString("nama"),
-                        result.getString("level"));
+                        result.getString("level"),
+                        result.getString("spesialisasi"));
                 cache.put(analis.getId(), analis);
                 return Optional.of(analis);
             }
@@ -53,7 +56,7 @@ public class JdbcAnalisRepository implements AnalisRepository {
     @Override
     public synchronized List<Analis> semuaAnalis() {
         List<AnalisRow> rows = new ArrayList<>();
-        String sql = "SELECT id, nama, level FROM analis ORDER BY id";
+        String sql = "SELECT id, nama, level, spesialisasi FROM analis ORDER BY id";
         try (Connection connection = database.getKoneksi();
                 PreparedStatement statement = connection.prepareStatement(sql);
                 ResultSet result = statement.executeQuery()) {
@@ -61,7 +64,8 @@ public class JdbcAnalisRepository implements AnalisRepository {
                 rows.add(new AnalisRow(
                         result.getInt("id"),
                         result.getString("nama"),
-                        result.getString("level")));
+                        result.getString("level"),
+                        result.getString("spesialisasi")));
             }
         } catch (SQLException ex) {
             throw new IllegalStateException("Gagal membaca daftar analis dari SQLite.", ex);
@@ -70,20 +74,32 @@ public class JdbcAnalisRepository implements AnalisRepository {
         List<Analis> analis = new ArrayList<>(rows.size());
         for (AnalisRow row : rows) {
             Analis current = cache.computeIfAbsent(
-                    row.id(), id -> buatAnalis(row.id(), row.nama(), row.level()));
+                    row.id(), id -> buatAnalis(
+                            row.id(), row.nama(), row.level(), row.spesialisasi()));
             analis.add(current);
         }
         return List.copyOf(analis);
     }
 
-    private static Analis buatAnalis(int id, String nama, String level) {
+    private static Analis buatAnalis(int id, String nama, String level, String spesialisasi) {
+        Set<KategoriAncaman> kategori = bacaSpesialisasi(spesialisasi);
         return switch (level) {
-            case "JUNIOR" -> new AnalisJunior(id, nama);
-            case "SENIOR" -> new AnalisSenior(id, nama);
+            case "JUNIOR" -> new AnalisJunior(id, nama, kategori);
+            case "SENIOR" -> new AnalisSenior(id, nama, kategori);
             default -> throw new IllegalStateException("Level analis di database tidak dikenal: " + level);
         };
     }
 
-    private record AnalisRow(int id, String nama, String level) {
+    private static Set<KategoriAncaman> bacaSpesialisasi(String nilai) {
+        if (nilai == null || nilai.isBlank()) {
+            return Set.of();
+        }
+        return java.util.Arrays.stream(nilai.split(",", -1))
+                .map(String::trim)
+                .map(KategoriAncaman::valueOf)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    private record AnalisRow(int id, String nama, String level, String spesialisasi) {
     }
 }
