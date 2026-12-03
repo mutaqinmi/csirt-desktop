@@ -1,0 +1,17 @@
+package cyberrespond.model;
+
+public enum Aksi {
+    BUAT_LAPORAN,
+    LIHAT_LAPORAN_SAYA,
+    BALAS_INFO,
+    KONFIRMASI,
+    TUGASKAN,
+    MULAI_PENANGANAN,
+    CATAT_TINDAKAN,
+    ESKALASI,
+    SELESAIKAN,
+    MINTA_INFO,
+    LIHAT_TIM,
+    UBAH_STRATEGI,
+    EKSPOR
+}
