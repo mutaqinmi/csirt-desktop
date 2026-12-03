@@ -8,13 +8,15 @@ import cyberrespond.model.Pelapor;
 import cyberrespond.service.FormLaporan;
 import cyberrespond.service.InsidenManager;
 import java.awt.BorderLayout;
-import java.awt.Color;
+import java.awt.Component;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -22,176 +24,197 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTabbedPane;
-import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
-import javax.swing.table.DefaultTableModel;
+import ui.komponen.KartuPanel;
+import ui.komponen.InputModern;
+import ui.komponen.TombolPrimer;
 
 public class FormLaporPanel extends JPanel {
 
-    private static final Color BACKGROUND = new Color(245, 247, 250);
-    private static final Color FOREGROUND = new Color(31, 41, 55);
-    private static final Color MUTED = new Color(107, 114, 128);
-    private static final Color CARD = Color.WHITE;
-    private static final Color BORDER = new Color(229, 231, 235);
-
     private final InsidenManager manager;
-    private final JTextField reporterName = new JTextField();
-    private final JTextField department = new JTextField();
-    private final JComboBox<String> category = new JComboBox<>(
+    private final Consumer<String> onSubmitted;
+    private final JTextField namaPelapor = new JTextField();
+    private final JTextField departemen = new JTextField();
+    private final JComboBox<String> kategori = new JComboBox<>(
             new String[]{"Pilih kategori", "Malware", "Phishing", "DDoS", "Kebocoran Data"});
-    private final JTextField title = new JTextField();
-    private final JComboBox<String> impact = new JComboBox<>(
-            new String[]{"Pilih nilai (1–5)", "1", "2", "3", "4", "5"});
-    private final JComboBox<String> likelihood = new JComboBox<>(
-            new String[]{"Pilih nilai (1–5)", "1", "2", "3", "4", "5"});
-    private final JTextArea description = new JTextArea(4, 30);
+    private final JTextField judul = new JTextField();
+    private final JComboBox<String> dampak = new JComboBox<>(
+            new String[]{"Pilih nilai", "1", "2", "3", "4", "5"});
+    private final JComboBox<String> kemungkinan = new JComboBox<>(
+            new String[]{"Pilih nilai", "1", "2", "3", "4", "5"});
+    private final JTextArea deskripsi = new JTextArea(4, 30);
     private final JPanel categoryFields = new JPanel(new GridBagLayout());
-    private final Map<String, java.awt.Component> detailInputs = new LinkedHashMap<>();
-    private final DefaultTableModel reportsModel = new DefaultTableModel(
-            new Object[]{"ID", "Judul", "Kategori", "Risiko", "Skor", "Status"}, 0) {
-        @Override
-        public boolean isCellEditable(int row, int column) {
-            return false;
-        }
-    };
+    private final Map<String, Component> detailInputs = new LinkedHashMap<>();
+    private final JLabel notification = new JLabel(" ");
 
-    public FormLaporPanel(InsidenManager manager) {
-        super(new BorderLayout(0, 16));
-        this.manager = manager;
-        setBackground(BACKGROUND);
-        setBorder(BorderFactory.createEmptyBorder(18, 12, 12, 12));
+    public FormLaporPanel(InsidenManager manager, Consumer<String> onSubmitted) {
+        super(new BorderLayout(0, 20));
+        this.manager = Objects.requireNonNull(manager);
+        this.onSubmitted = Objects.requireNonNull(onSubmitted);
+        setOpaque(false);
+        InputModern.gaya(namaPelapor);
+        InputModern.gaya(departemen);
+        InputModern.gaya(kategori);
+        InputModern.gaya(judul);
+        InputModern.gaya(dampak);
+        InputModern.gaya(kemungkinan);
+        InputModern.gaya(deskripsi);
 
         add(createHeading(), BorderLayout.NORTH);
-        JTabbedPane pages = new JTabbedPane(SwingConstants.TOP);
-        pages.addTab("Buat laporan", createFormPage());
-        pages.addTab("Laporan saya", createReportPage());
-        pages.addChangeListener(event -> muatLaporanSaya());
-        add(pages, BorderLayout.CENTER);
-
-        category.addActionListener(event -> muatDetailKategori());
+        add(createBody(), BorderLayout.CENTER);
+        kategori.addActionListener(event -> muatDetailKategori());
         muatDetailKategori();
     }
 
     private JPanel createHeading() {
         JPanel heading = new JPanel(new BorderLayout(0, 5));
         heading.setOpaque(false);
-
-        JLabel titleLabel = new JLabel("Ruang Pelapor");
-        titleLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 20));
-        titleLabel.setForeground(FOREGROUND);
-
-        JLabel descriptionLabel = new JLabel(
-                "Laporkan insiden dan pantau status laporan Anda.");
-        descriptionLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
-        descriptionLabel.setForeground(MUTED);
-
-        heading.add(titleLabel, BorderLayout.NORTH);
-        heading.add(descriptionLabel, BorderLayout.CENTER);
+        JLabel title = new JLabel("Buat Laporan");
+        title.setFont(Tema.judulFont(32));
+        title.setForeground(Tema.TEKS);
+        JLabel subtitle = new JLabel("Laporkan insiden agar dapat segera ditinjau oleh Petugas SOC.");
+        subtitle.setFont(Tema.FONT.deriveFont(14f));
+        subtitle.setForeground(Tema.TEKS_REDUP);
+        heading.add(title, BorderLayout.NORTH);
+        heading.add(subtitle, BorderLayout.CENTER);
         return heading;
     }
 
-    private JScrollPane createFormPage() {
-        JPanel card = new JPanel(new BorderLayout(0, 14));
-        card.setBackground(CARD);
-        card.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDER),
-                BorderFactory.createEmptyBorder(18, 20, 16, 20)));
+    private JScrollPane createBody() {
+        JPanel body = new JPanel();
+        body.setOpaque(false);
+        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+        body.add(createFormCard());
+        body.add(Box.createVerticalStrut(18));
+        body.add(createCategoryCard());
 
-        JPanel fields = new JPanel(new GridBagLayout());
-        fields.setOpaque(false);
+        JScrollPane scroll = new JScrollPane(body);
+        scroll.setBorder(null);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        return scroll;
+    }
+
+    private KartuPanel createFormCard() {
+        KartuPanel card = new KartuPanel();
+        card.setLayout(new GridBagLayout());
         GridBagConstraints constraints = new GridBagConstraints();
-        constraints.insets = new Insets(0, 0, 11, 12);
+        constraints.insets = new Insets(0, 0, 16, 16);
         constraints.anchor = GridBagConstraints.NORTHWEST;
         constraints.fill = GridBagConstraints.HORIZONTAL;
 
-        addField(fields, constraints, 0, "Nama pelapor", reporterName);
-        addField(fields, constraints, 1, "Departemen", department);
-        addField(fields, constraints, 2, "Kategori ancaman", category);
-        addField(fields, constraints, 3, "Judul insiden", title);
-        addField(fields, constraints, 4, "Dampak", impact);
-        addField(fields, constraints, 5, "Kemungkinan", likelihood);
+        tambahField(card, constraints, 0, 0, "Nama pelapor", namaPelapor);
+        tambahField(card, constraints, 0, 1, "Departemen", departemen);
+        tambahField(card, constraints, 1, 0, "Kategori ancaman", kategori);
+        tambahField(card, constraints, 1, 1, "Judul insiden", judul);
+        tambahField(card, constraints, 2, 0, "Dampak", dampak);
+        tambahField(card, constraints, 2, 1, "Kemungkinan", kemungkinan);
 
-        description.setLineWrap(true);
-        description.setWrapStyleWord(true);
-        addField(fields, constraints, 6, "Deskripsi", new JScrollPane(description));
-        categoryFields.setOpaque(false);
-        addField(fields, constraints, 7, "Detail kategori", categoryFields);
-        constraints.gridx = 1;
-        constraints.gridy = 8;
-        constraints.gridwidth = 1;
+        deskripsi.setLineWrap(true);
+        deskripsi.setWrapStyleWord(true);
+        deskripsi.setFont(Tema.FONT);
+        deskripsi.setForeground(Tema.TEKS);
+        deskripsi.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        JScrollPane descriptionScroll = new JScrollPane(deskripsi);
+        descriptionScroll.setBorder(InputModern.batas(deskripsi, 12));
+        deskripsi.setOpaque(false);
+        descriptionScroll.setOpaque(false);
+        descriptionScroll.setPreferredSize(new java.awt.Dimension(400, 96));
+        descriptionScroll.setMinimumSize(new java.awt.Dimension(100, 96));
+        descriptionScroll.getViewport().setOpaque(false);
+        constraints.gridx = 0;
+        constraints.gridy = 3;
+        constraints.gridwidth = 2;
         constraints.weightx = 1;
         constraints.weighty = 1;
-        fields.add(Box.createVerticalGlue(), constraints);
+        constraints.fill = GridBagConstraints.BOTH;
+        constraints.insets = new Insets(0, 0, 0, 16);
+        card.add(fieldWithLabel("Deskripsi", descriptionScroll), constraints);
+        constraints.gridx = 0;
+        constraints.gridy = 4;
+        constraints.gridwidth = 2;
+        constraints.weightx = 1;
+        constraints.weighty = 0;
+        constraints.fill = GridBagConstraints.HORIZONTAL;
+        constraints.insets = new Insets(16, 0, 0, 16);
+        card.add(createSubmitFooter(), constraints);
+        return card;
+    }
 
+    private KartuPanel createCategoryCard() {
+        KartuPanel card = new KartuPanel();
+        card.setLayout(new BorderLayout(0, 12));
+        JPanel header = new JPanel(new BorderLayout(0, 4));
+        header.setOpaque(false);
+        JLabel title = new JLabel("Detail kategori");
+        title.setFont(Tema.FONT.deriveFont(Font.BOLD, 16f));
+        title.setForeground(Tema.TEKS);
+        JLabel hint = new JLabel("Lengkapi detail yang sesuai dengan kategori insiden.");
+        hint.setFont(Tema.FONT.deriveFont(12f));
+        hint.setForeground(Tema.TEKS_REDUP);
+        header.add(title, BorderLayout.NORTH);
+        header.add(hint, BorderLayout.CENTER);
+
+        categoryFields.setOpaque(false);
+        card.add(header, BorderLayout.NORTH);
+        card.add(categoryFields, BorderLayout.CENTER);
+        return card;
+    }
+
+    private JPanel createSubmitFooter() {
         JPanel footer = new JPanel(new BorderLayout(12, 0));
         footer.setOpaque(false);
-        JLabel note = new JLabel("Kolom detail menyesuaikan kategori insiden.");
-        note.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        note.setForeground(MUTED);
-        JButton submit = new JButton("Kirim laporan");
-        submit.setPreferredSize(new java.awt.Dimension(150, 38));
+        notification.setFont(Tema.FONT.deriveFont(13f));
+        notification.setForeground(Tema.TEKS_REDUP);
+        JButton submit = new TombolPrimer("Kirim laporan");
         submit.addActionListener(event -> kirimLaporan());
-        footer.add(note, BorderLayout.CENTER);
+        footer.add(notification, BorderLayout.CENTER);
         footer.add(submit, BorderLayout.EAST);
-
-        card.add(fields, BorderLayout.CENTER);
-        card.add(footer, BorderLayout.SOUTH);
-        return new JScrollPane(card);
+        return footer;
     }
 
-    private JScrollPane createReportPage() {
-        JPanel card = new JPanel(new BorderLayout(0, 12));
-        card.setBackground(CARD);
-        card.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDER),
-                BorderFactory.createEmptyBorder(16, 16, 16, 16)));
-
-        JLabel note = new JLabel(
-                "Daftar difilter memakai nama pelapor dari tab Buat laporan.");
-        note.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        note.setForeground(MUTED);
-        JTable table = new JTable(reportsModel);
-        table.setRowHeight(32);
-        table.setFillsViewportHeight(true);
-        table.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        table.getTableHeader().setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
-        card.add(note, BorderLayout.NORTH);
-        card.add(new JScrollPane(table), BorderLayout.CENTER);
-        return new JScrollPane(card);
-    }
-
-    private void addField(
-            JPanel fields, GridBagConstraints constraints, int row, String labelText,
-            java.awt.Component input) {
-        JLabel label = new JLabel(labelText);
-        label.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-        label.setForeground(FOREGROUND);
-
+    private static void tambahField(
+            JPanel panel, GridBagConstraints constraints, int row, int column,
+            String label, Component input) {
+        constraints.gridx = column;
         constraints.gridy = row;
-        constraints.gridx = 0;
-        constraints.weightx = 0;
-        constraints.weighty = 0;
         constraints.gridwidth = 1;
-        fields.add(label, constraints);
-
-        constraints.gridx = 1;
         constraints.weightx = 1;
-        constraints.gridwidth = 2;
-        fields.add(input, constraints);
+        constraints.insets = new Insets(0, 0, 16, 16);
+        if (input instanceof JTextField textField) {
+            InputModern.gaya(textField);
+        } else if (input instanceof JComboBox<?> comboBox) {
+            InputModern.gaya(comboBox);
+        }
+        panel.add(fieldWithLabel(label, input), constraints);
+    }
+
+    private static JPanel fieldWithLabel(String teks, Component input) {
+        JPanel field = new JPanel(new BorderLayout(0, 7));
+        field.setOpaque(false);
+        JLabel label = new JLabel(teks);
+        label.setFont(Tema.FONT.deriveFont(Font.BOLD, 13f));
+        label.setForeground(Tema.TEKS);
+        field.add(label, BorderLayout.NORTH);
+        field.add(input, BorderLayout.CENTER);
+        return field;
     }
 
     private void muatDetailKategori() {
         categoryFields.removeAll();
         detailInputs.clear();
-        KategoriAncaman selected = kategoriTerpilih();
-        if (selected != null) {
-            switch (selected) {
+        KategoriAncaman terpilih = kategoriTerpilih();
+        if (terpilih == null) {
+            JLabel petunjuk = new JLabel("Pilih kategori untuk menampilkan detail yang diperlukan.");
+            petunjuk.setForeground(Tema.TEKS_REDUP);
+            categoryFields.add(petunjuk);
+        } else {
+            switch (terpilih) {
                 case MALWARE -> {
                     tambahInputAngka("jumlahPerangkatTerinfeksi", "Perangkat terinfeksi");
                     tambahInputBoolean("ransomware", "Ransomware");
@@ -209,15 +232,6 @@ public class FormLaporPanel extends JPanel {
                     tambahInputBoolean("dataSensitif", "Mengandung data sensitif");
                 }
             }
-        } else {
-            JLabel hint = new JLabel("Pilih kategori untuk mengisi detail yang diperlukan.");
-            hint.setForeground(MUTED);
-            GridBagConstraints constraints = new GridBagConstraints();
-            constraints.gridx = 0;
-            constraints.gridy = 0;
-            constraints.gridwidth = 2;
-            constraints.anchor = GridBagConstraints.WEST;
-            categoryFields.add(hint, constraints);
         }
         categoryFields.revalidate();
         categoryFields.repaint();
@@ -231,63 +245,62 @@ public class FormLaporPanel extends JPanel {
         tambahInput(key, label, new JTextField());
     }
 
-    private void tambahInputBoolean(String key, String label) {
-        tambahInput(key, label, new JCheckBox(label));
+    private void tambahInputBoolean(String key, String teks) {
+        JCheckBox checkBox = new JCheckBox(teks);
+        checkBox.setOpaque(false);
+        checkBox.setFont(Tema.FONT);
+        checkBox.setForeground(Tema.TEKS);
+        tambahInput(key, teks, checkBox);
     }
 
-    private void tambahInput(String key, String labelText, java.awt.Component input) {
-        int row = detailInputs.size();
+    private void tambahInput(String key, String label, Component input) {
         GridBagConstraints constraints = new GridBagConstraints();
-        constraints.gridy = row;
-        constraints.insets = new Insets(3, 0, 3, 10);
+        constraints.gridy = detailInputs.size();
+        constraints.insets = new Insets(4, 0, 4, 16);
         constraints.anchor = GridBagConstraints.WEST;
-        if (!(input instanceof JCheckBox)) {
-            JLabel label = new JLabel(labelText);
-            label.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-            label.setForeground(FOREGROUND);
+        if (input instanceof JCheckBox) {
             constraints.gridx = 0;
-            constraints.weightx = 0;
-            categoryFields.add(label, constraints);
-        }
-        constraints.gridx = 1;
-        constraints.weightx = 1;
-        constraints.fill = GridBagConstraints.HORIZONTAL;
-        if (input instanceof JCheckBox checkBox) {
             constraints.gridwidth = 2;
-            categoryFields.add(checkBox, constraints);
-        } else {
             categoryFields.add(input, constraints);
+        } else {
+            constraints.gridx = 0;
+            constraints.gridwidth = 1;
+            JLabel labelComponent = new JLabel(label);
+            labelComponent.setFont(Tema.FONT.deriveFont(13f));
+            labelComponent.setForeground(Tema.TEKS_REDUP);
+            categoryFields.add(labelComponent, constraints);
+            constraints.gridx = 1;
+            constraints.weightx = 1;
+            constraints.fill = GridBagConstraints.HORIZONTAL;
+            categoryFields.add(input, constraints);
+            styleInput(input);
         }
         detailInputs.put(key, input);
     }
 
     private void kirimLaporan() {
         try {
-            KategoriAncaman kategori = kategoriTerpilih();
-            if (kategori == null) {
+            KategoriAncaman jenisKategori = kategoriTerpilih();
+            if (jenisKategori == null) {
                 throw new InsidenTidakValidException("Kategori ancaman wajib dipilih.");
             }
-            Pelapor pelapor = new Pelapor(0, reporterName.getText(), department.getText());
+            Pelapor pelapor = new Pelapor(0, namaPelapor.getText(), departemen.getText());
             FormLaporan form = new FormLaporan(
-                    kategori,
-                    title.getText(),
-                    description.getText(),
-                    nilaiPilihan(impact, "Dampak"),
-                    nilaiPilihan(likelihood, "Kemungkinan"),
+                    jenisKategori,
+                    judul.getText(),
+                    deskripsi.getText(),
+                    nilaiPilihan(dampak, "Dampak"),
+                    nilaiPilihan(kemungkinan, "Kemungkinan"),
                     bacaDetail());
             Insiden insiden = manager.laporInsiden(form, pelapor);
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Laporan berhasil dikirim.\nID: " + insiden.getId()
-                    + "\nRisiko: " + insiden.getTingkatRisiko()
-                    + " (skor " + insiden.getSkorRisiko() + ")",
-                    "Laporan berhasil",
-                    JOptionPane.INFORMATION_MESSAGE);
-            muatLaporanSaya();
+            notification.setForeground(Tema.RISIKO_RENDAH);
+            notification.setText("Laporan #" + insiden.getId() + " terkirim - "
+                    + insiden.getTingkatRisiko() + ", skor " + insiden.getSkorRisiko() + ".");
+            onSubmitted.accept(pelapor.getNama());
         } catch (InsidenTidakValidException | TransisiStatusTidakValidException
                 | IllegalStateException ex) {
-            JOptionPane.showMessageDialog(
-                    this, ex.getMessage(), "Laporan gagal", JOptionPane.ERROR_MESSAGE);
+            notification.setForeground(Tema.RISIKO_KRITIS);
+            notification.setText(ex.getMessage());
         }
     }
 
@@ -303,10 +316,10 @@ public class FormLaporPanel extends JPanel {
         return detail;
     }
 
-    private static int nilaiPilihan(JComboBox<String> comboBox, String nama)
+    private static int nilaiPilihan(JComboBox<String> pilihan, String nama)
             throws InsidenTidakValidException {
-        Object value = comboBox.getSelectedItem();
-        if (value == null || comboBox.getSelectedIndex() == 0) {
+        Object value = pilihan.getSelectedItem();
+        if (value == null || pilihan.getSelectedIndex() == 0) {
             throw new InsidenTidakValidException(nama + " wajib dipilih.");
         }
         try {
@@ -317,35 +330,15 @@ public class FormLaporPanel extends JPanel {
     }
 
     private KategoriAncaman kategoriTerpilih() {
-        int index = category.getSelectedIndex();
-        if (index <= 0) {
-            return null;
-        }
-        return KategoriAncaman.values()[index - 1];
+        int index = kategori.getSelectedIndex();
+        return index <= 0 ? null : KategoriAncaman.values()[index - 1];
     }
 
-    private void muatLaporanSaya() {
-        String nama = reporterName.getText().trim();
-        reportsModel.setRowCount(0);
-        if (nama.isEmpty()) {
-            return;
-        }
-        try {
-            for (Insiden insiden : manager.filterInsiden(null, null)) {
-                if (insiden.getPelapor().getNama().equalsIgnoreCase(nama)) {
-                    reportsModel.addRow(new Object[]{
-                        insiden.getId(),
-                        insiden.getJudul(),
-                        insiden.getKategori(),
-                        insiden.getTingkatRisiko(),
-                        insiden.getSkorRisiko(),
-                        insiden.getStatus()
-                    });
-                }
-            }
-        } catch (IllegalStateException ex) {
-            JOptionPane.showMessageDialog(
-                    this, ex.getMessage(), "Gagal memuat laporan", JOptionPane.ERROR_MESSAGE);
+    private static void styleInput(Component component) {
+        if (component instanceof JTextField textField) {
+            InputModern.gaya(textField);
+        } else if (component instanceof JComboBox<?> comboBox) {
+            InputModern.gaya(comboBox);
         }
     }
 }

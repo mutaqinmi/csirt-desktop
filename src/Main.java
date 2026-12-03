@@ -8,12 +8,14 @@ import java.util.logging.Logger;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import ui.MainFrame;
+import ui.Tema;
 
 public class Main {
 
     private static final Logger LOGGER = Logger.getLogger(Main.class.getName());
 
     public static void main(String[] args) {
+        Tema.pasang();
         SwingUtilities.invokeLater(Main::start);
     }
 
