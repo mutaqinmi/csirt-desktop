@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.PriorityQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class InsidenManager {
 
@@ -31,6 +32,7 @@ public class InsidenManager {
     private final AnalisRepository analisRepository;
     private final InsidenFactory factory;
     private final LayananPenugasan layananPenugasan;
+    private final CopyOnWriteArrayList<PengamatInsiden> pengamat = new CopyOnWriteArrayList<>();
 
     public InsidenManager(InsidenRepository insidenRepository, AnalisRepository analisRepository) {
         this.insidenRepository = Objects.requireNonNull(
@@ -97,12 +99,23 @@ public class InsidenManager {
         return STRATEGI_PENUGASAN;
     }
 
+    public void tambahPengamat(PengamatInsiden pengamatBaru) {
+        pengamat.addIfAbsent(Objects.requireNonNull(
+                pengamatBaru, "Pengamat insiden wajib diisi."));
+    }
+
+    public void hapusPengamat(PengamatInsiden pengamatDihapus) {
+        pengamat.remove(Objects.requireNonNull(pengamatDihapus, "Pengamat insiden wajib diisi."));
+    }
+
     public Insiden laporInsiden(FormLaporan form, Pelapor pelapor)
             throws InsidenTidakValidException, TransisiStatusTidakValidException {
         Insiden insiden = factory.buat(form, pelapor);
         insidenRepository.simpan(insiden);
         daftarInsiden.put(insiden.getId(), insiden);
         antrean.add(insiden);
+        beriTahuPengamat(insiden, StatusInsiden.BARU, insiden.getStatus(),
+                "Laporan insiden diterima.");
         return insiden;
     }
 
@@ -118,9 +131,12 @@ public class InsidenManager {
         List<Analis> kandidat = Objects.requireNonNull(
                 analisRepository.semuaAnalis(), "Repository mengembalikan daftar analis kosong.");
         Analis analis = layananPenugasan.pilihAnalis(berikutnya, kandidat);
+        StatusInsiden statusLama = berikutnya.getStatus();
         berikutnya.tugaskan(analis);
         insidenRepository.simpan(berikutnya);
         antrean.remove(berikutnya);
+        beriTahuPengamat(berikutnya, statusLama, berikutnya.getStatus(),
+                "Insiden ditugaskan kepada " + analis.getNama() + ".");
         return berikutnya;
     }
 
@@ -128,11 +144,13 @@ public class InsidenManager {
             throws InsidenTidakValidException, TransisiStatusTidakValidException {
         Insiden insiden = ambilInsiden(idInsiden);
         periksaPenanggungJawab(insiden, analis);
+        StatusInsiden statusLama = insiden.getStatus();
         insiden.ubahStatus(
                 StatusInsiden.DALAM_PENANGANAN,
                 insiden.getAnalis().getNama(),
                 "Penanganan dimulai");
         insidenRepository.simpan(insiden);
+        beriTahuPengamat(insiden, statusLama, insiden.getStatus(), "Penanganan insiden dimulai.");
     }
 
     public void mintaInfo(int idInsiden, String pertanyaan, PetugasSOC petugas)
@@ -145,11 +163,14 @@ public class InsidenManager {
         }
 
         Insiden insiden = ambilInsiden(idInsiden);
+        StatusInsiden statusLama = insiden.getStatus();
         insiden.ubahStatus(
                 StatusInsiden.MENUNGGU_INFO,
                 petugas.getNama(),
                 "Pertanyaan: " + pertanyaan.trim());
         insidenRepository.simpan(insiden);
+        beriTahuPengamat(insiden, statusLama, insiden.getStatus(),
+                "Informasi tambahan diminta: " + pertanyaan.trim());
     }
 
     public void balasInfo(int idInsiden, String jawaban, Pelapor pelapor)
@@ -165,6 +186,8 @@ public class InsidenManager {
                 pelapor.getNama(),
                 "Jawaban: " + jawaban.trim());
         insidenRepository.simpan(insiden);
+        beriTahuPengamat(insiden, StatusInsiden.MENUNGGU_INFO, insiden.getStatus(),
+                "Balasan informasi diterima: " + jawaban.trim());
     }
 
     public void konfirmasi(int idInsiden, boolean setuju, String alasan, Pelapor pelapor)
@@ -182,12 +205,17 @@ public class InsidenManager {
         StatusInsiden statusBaru = setuju
                 ? StatusInsiden.DITUTUP
                 : StatusInsiden.DIBUKA_KEMBALI;
+        StatusInsiden statusLama = insiden.getStatus();
         String catatan = setuju ? "Penyelesaian dikonfirmasi" : alasan.trim();
         insiden.ubahStatus(statusBaru, pelapor.getNama(), catatan);
         insidenRepository.simpan(insiden);
         if (!setuju) {
             antrean.add(insiden);
         }
+        beriTahuPengamat(insiden, statusLama, statusBaru,
+                setuju
+                        ? "Pelapor mengonfirmasi penyelesaian insiden."
+                        : "Pelapor menolak penyelesaian: " + alasan.trim());
     }
 
     public TindakanPenanganan catatTindakan(
@@ -206,6 +234,8 @@ public class InsidenManager {
                 jenis, deskripsi, insiden.getAnalis());
         insiden.tambahTindakan(tindakan);
         insidenRepository.simpan(insiden);
+        beriTahuPengamat(insiden, insiden.getStatus(), insiden.getStatus(),
+                "Tindakan dicatat: " + tindakan.ringkas());
         return tindakan;
     }
 
@@ -219,19 +249,25 @@ public class InsidenManager {
         }
 
         Insiden insiden = ambilInsiden(idInsiden);
+        StatusInsiden statusLama = insiden.getStatus();
         insiden.ubahStatus(StatusInsiden.DIESKALASI, aktor, alasan.trim());
         insiden.lepaskanAnalis();
         insiden.naikkanTingkat();
         insidenRepository.simpan(insiden);
         antrean.add(insiden);
+        beriTahuPengamat(insiden, statusLama, insiden.getStatus(),
+                "Insiden dieskalasi: " + alasan.trim());
     }
 
     public void selesaikan(int idInsiden, String ringkasan, Analis analis)
             throws InsidenTidakValidException, TransisiStatusTidakValidException {
         Insiden insiden = ambilInsiden(idInsiden);
         periksaPenanggungJawab(insiden, analis);
+        StatusInsiden statusLama = insiden.getStatus();
         insiden.selesaikan(ringkasan, insiden.getAnalis().getNama());
         insidenRepository.simpan(insiden);
+        beriTahuPengamat(insiden, statusLama, insiden.getStatus(),
+                "Insiden selesai dan menunggu konfirmasi pelapor.");
     }
 
     public List<Insiden> filterInsiden(StatusInsiden status, TingkatRisiko tingkat) {
@@ -269,6 +305,13 @@ public class InsidenManager {
         if (pelapor == null || !insiden.getPelapor().getNama().equalsIgnoreCase(pelapor.getNama())) {
             throw new InsidenTidakValidException(
                     "Operasi hanya dapat dilakukan oleh pelapor pemilik insiden.");
+        }
+    }
+
+    private void beriTahuPengamat(
+            Insiden insiden, StatusInsiden lama, StatusInsiden baru, String pesan) {
+        for (PengamatInsiden pengamatInsiden : pengamat) {
+            pengamatInsiden.diperbarui(insiden, lama, baru, pesan);
         }
     }
 
