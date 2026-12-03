@@ -3,6 +3,8 @@
 
 # Package Files
 *.jar
+!lib/sqlite-jdbc-3.54.1.0.jar
+!lib/flatlaf-*.jar
 *.war
 *.nar
 *.ear
@@ -28,6 +30,9 @@
 
 # Logs & OS files
 *.log
+*.db
+*.db-shm
+*.db-wal
 hs_err_pid*
 .DS_Store
 Thumbs.db

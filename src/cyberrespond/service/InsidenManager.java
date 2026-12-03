@@ -1,0 +1,199 @@
+package cyberrespond.service;
+
+import cyberrespond.exception.AnalisTidakTersediaException;
+import cyberrespond.exception.InsidenTidakValidException;
+import cyberrespond.exception.TransisiStatusTidakValidException;
+import cyberrespond.model.Analis;
+import cyberrespond.model.Insiden;
+import cyberrespond.model.JenisTindakan;
+import cyberrespond.model.Pelapor;
+import cyberrespond.model.RiwayatPenanganan;
+import cyberrespond.model.StatusInsiden;
+import cyberrespond.model.TindakanPenanganan;
+import cyberrespond.model.TingkatRisiko;
+import cyberrespond.repository.AnalisRepository;
+import cyberrespond.repository.InsidenRepository;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.PriorityQueue;
+
+public class InsidenManager {
+
+    private final PriorityQueue<Insiden> antrean = new PriorityQueue<>();
+    private final Map<Integer, Insiden> daftarInsiden = new HashMap<>();
+    private final InsidenRepository insidenRepository;
+    private final AnalisRepository analisRepository;
+    private final InsidenFactory factory;
+    private final LayananPenugasan layananPenugasan;
+
+    public InsidenManager(InsidenRepository insidenRepository, AnalisRepository analisRepository) {
+        this.insidenRepository = Objects.requireNonNull(
+                insidenRepository, "InsidenRepository wajib diisi.");
+        this.analisRepository = Objects.requireNonNull(
+                analisRepository, "AnalisRepository wajib diisi.");
+        this.layananPenugasan = new LayananPenugasan();
+
+        List<Insiden> tersimpan = Objects.requireNonNull(
+                insidenRepository.semua(), "Repository mengembalikan daftar insiden kosong.");
+        int idBerikutnya = 1;
+        for (Insiden insiden : tersimpan) {
+            if (insiden == null) {
+                throw new IllegalStateException("Repository berisi insiden kosong.");
+            }
+            if (daftarInsiden.put(insiden.getId(), insiden) != null) {
+                throw new IllegalStateException("Repository berisi ID insiden duplikat.");
+            }
+            if (insiden.getId() == Integer.MAX_VALUE) {
+                throw new IllegalStateException("Tidak tersedia ID baru untuk insiden.");
+            }
+            idBerikutnya = Math.max(idBerikutnya, insiden.getId() + 1);
+            if (masukAntrean(insiden.getStatus())) {
+                antrean.add(insiden);
+            }
+        }
+        Map<Integer, Analis> analisTersimpan = new HashMap<>();
+        for (Analis analis : Objects.requireNonNull(
+                analisRepository.semuaAnalis(),
+                "Repository mengembalikan daftar analis kosong.")) {
+            if (analis == null || analisTersimpan.put(analis.getId(), analis) != null) {
+                throw new IllegalStateException("Repository berisi analis kosong atau ID duplikat.");
+            }
+        }
+        Map<Integer, List<Insiden>> tugasAktif = new HashMap<>();
+        for (Insiden insiden : tersimpan) {
+            if (insiden.getStatus() == StatusInsiden.DITUGASKAN
+                    || insiden.getStatus() == StatusInsiden.DALAM_PENANGANAN) {
+                Analis penanggungJawab = insiden.getAnalis();
+                if (penanggungJawab == null || !analisTersimpan.containsKey(penanggungJawab.getId())) {
+                    throw new IllegalStateException(
+                            "Analis penanggung jawab insiden tersimpan tidak ditemukan.");
+                }
+                tugasAktif.computeIfAbsent(penanggungJawab.getId(), id -> new ArrayList<>())
+                        .add(insiden);
+            }
+        }
+        for (Analis analis : analisTersimpan.values()) {
+            analis.pulihkanTugasAktif(tugasAktif.getOrDefault(analis.getId(), List.of()));
+        }
+        this.factory = new InsidenFactory(idBerikutnya);
+    }
+
+    public Insiden laporInsiden(FormLaporan form, Pelapor pelapor)
+            throws InsidenTidakValidException, TransisiStatusTidakValidException {
+        Insiden insiden = factory.buat(form, pelapor);
+        insidenRepository.simpan(insiden);
+        daftarInsiden.put(insiden.getId(), insiden);
+        antrean.add(insiden);
+        return insiden;
+    }
+
+    public Insiden tugaskanInsidenBerikutnya()
+            throws InsidenTidakValidException,
+            AnalisTidakTersediaException,
+            TransisiStatusTidakValidException {
+        Insiden berikutnya = antrean.peek();
+        if (berikutnya == null) {
+            throw new InsidenTidakValidException("Antrean insiden sedang kosong.");
+        }
+
+        List<Analis> kandidat = Objects.requireNonNull(
+                analisRepository.semuaAnalis(), "Repository mengembalikan daftar analis kosong.");
+        Analis analis = layananPenugasan.pilihAnalis(berikutnya, kandidat);
+        berikutnya.tugaskan(analis);
+        insidenRepository.simpan(berikutnya);
+        antrean.remove(berikutnya);
+        return berikutnya;
+    }
+
+    public void mulaiPenanganan(int idInsiden, Analis analis)
+            throws InsidenTidakValidException, TransisiStatusTidakValidException {
+        Insiden insiden = ambilInsiden(idInsiden);
+        periksaPenanggungJawab(insiden, analis);
+        insiden.ubahStatus(
+                StatusInsiden.DALAM_PENANGANAN,
+                insiden.getAnalis().getNama(),
+                "Penanganan dimulai");
+        insidenRepository.simpan(insiden);
+    }
+
+    public TindakanPenanganan catatTindakan(
+            int idInsiden, JenisTindakan jenis, String deskripsi, Analis analis)
+            throws InsidenTidakValidException {
+        Insiden insiden = ambilInsiden(idInsiden);
+        periksaPenanggungJawab(insiden, analis);
+        if (jenis == null) {
+            throw new InsidenTidakValidException("Jenis tindakan wajib dipilih.");
+        }
+        if (deskripsi == null || deskripsi.trim().isEmpty()) {
+            throw new InsidenTidakValidException("Deskripsi tindakan wajib diisi.");
+        }
+
+        TindakanPenanganan tindakan = new TindakanPenanganan(
+                jenis, deskripsi, insiden.getAnalis());
+        insiden.tambahTindakan(tindakan);
+        insidenRepository.simpan(insiden);
+        return tindakan;
+    }
+
+    public void eskalasi(int idInsiden, String alasan, String aktor)
+            throws InsidenTidakValidException, TransisiStatusTidakValidException {
+        if (alasan == null || alasan.trim().isEmpty()) {
+            throw new InsidenTidakValidException("Alasan eskalasi wajib diisi.");
+        }
+        if (aktor == null || aktor.trim().isEmpty()) {
+            throw new InsidenTidakValidException("Nama petugas yang mengeskalasi wajib diisi.");
+        }
+
+        Insiden insiden = ambilInsiden(idInsiden);
+        insiden.ubahStatus(StatusInsiden.DIESKALASI, aktor, alasan.trim());
+        insiden.lepaskanAnalis();
+        insiden.naikkanTingkat();
+        insidenRepository.simpan(insiden);
+        antrean.add(insiden);
+    }
+
+    public void selesaikan(int idInsiden, String ringkasan, Analis analis)
+            throws InsidenTidakValidException, TransisiStatusTidakValidException {
+        Insiden insiden = ambilInsiden(idInsiden);
+        periksaPenanggungJawab(insiden, analis);
+        insiden.selesaikan(ringkasan, insiden.getAnalis().getNama());
+        insidenRepository.simpan(insiden);
+    }
+
+    public List<Insiden> filterInsiden(StatusInsiden status, TingkatRisiko tingkat) {
+        return daftarInsiden.values().stream()
+                .filter(insiden -> status == null || insiden.getStatus() == status)
+                .filter(insiden -> tingkat == null || insiden.getTingkatRisiko() == tingkat)
+                .sorted()
+                .toList();
+    }
+
+    public List<RiwayatPenanganan> riwayatInsiden(int idInsiden)
+            throws InsidenTidakValidException {
+        return ambilInsiden(idInsiden).getRiwayat();
+    }
+
+    private Insiden ambilInsiden(int id) throws InsidenTidakValidException {
+        Insiden insiden = daftarInsiden.get(id);
+        if (insiden == null) {
+            throw new InsidenTidakValidException("Insiden dengan ID " + id + " tidak ditemukan.");
+        }
+        return insiden;
+    }
+
+    private void periksaPenanggungJawab(Insiden insiden, Analis analis)
+            throws InsidenTidakValidException {
+        if (analis == null || insiden.getAnalis() == null
+                || insiden.getAnalis().getId() != analis.getId()) {
+            throw new InsidenTidakValidException(
+                    "Operasi hanya dapat dilakukan oleh analis penanggung jawab.");
+        }
+    }
+
+    private static boolean masukAntrean(StatusInsiden status) {
+        return status == StatusInsiden.DITRIAGE || status == StatusInsiden.DIESKALASI;
+    }
+}
