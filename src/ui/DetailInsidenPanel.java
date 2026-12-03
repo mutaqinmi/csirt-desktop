@@ -20,11 +20,16 @@ import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.Window;
 import java.io.File;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -36,10 +41,12 @@ import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
+import javax.swing.JSeparator;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -52,12 +59,17 @@ import ui.komponen.TombolSekunder;
 
 public class DetailInsidenPanel extends JPanel {
 
+    private static final DateTimeFormatter FORMAT_WAKTU
+            = DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm", Locale.forLanguageTag("id"));
     private final InsidenManager manager;
     private final PetugasSOC petugas;
     private final JTextArea issueTitle = area(2);
+    private final JLabel issueSubtitle = new JLabel("Pilih insiden dari antrean.");
     private final JTextArea score = area(1);
     private final JTextArea analyst = area(1);
+    private final JTextArea reporter = area(1);
     private final JPanel badges = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
+    private final PanelScrollable sections = new PanelScrollable();
     private final JTextArea playbookName = area(2);
     private final JLabel playbookProgressText = new JLabel("0%");
     private final JPanel playbookSteps = new JPanel();
@@ -69,12 +81,14 @@ public class DetailInsidenPanel extends JPanel {
     private final JComboBox<JenisTindakan> actionType = new JComboBox<>();
     private final JTextField actionDescription = new JTextField();
     private final JTextArea notification = area(2);
-    private final JButton start = new TombolSekunder("Mulai penanganan");
-    private final JButton record = new TombolPrimer("Catat tindakan");
+    private final JButton start = new TombolPrimer("Mulai penanganan");
+    private final JButton record = new TombolSekunder("Catat tindakan");
     private final JButton escalate = new TombolSekunder("Eskalasi");
     private final JButton requestInfo = new TombolSekunder("Minta info");
     private final JButton resolve = new TombolPrimer("Selesaikan");
     private final JButton exportSummary = new TombolSekunder("Ekspor ringkasan");
+    private JPanel overviewCard;
+    private JPanel playbookCard;
     private Insiden selected;
     private Consumer<Insiden> onChanged = ignored -> {
     };
@@ -90,7 +104,8 @@ public class DetailInsidenPanel extends JPanel {
         setOpaque(false);
         setMinimumSize(new Dimension(380, 0));
         KartuPanel card = new KartuPanel();
-        card.setLayout(new BorderLayout(0, 14));
+        card.setLayout(new BorderLayout(0, 10));
+        card.setBorder(BorderFactory.createEmptyBorder(15, 16, 15, 16));
         card.add(createHeader(), BorderLayout.NORTH);
         card.add(createScrollableDetails(), BorderLayout.CENTER);
         add(card, BorderLayout.CENTER);
@@ -115,28 +130,42 @@ public class DetailInsidenPanel extends JPanel {
         actionType.removeAllItems();
         if (insiden == null) {
             issueTitle.setText("Pilih insiden");
-            score.setText("Skor risiko -");
-            analyst.setText("Analis: -");
-            summary.setText("Pilih insiden dari antrean untuk melihat detailnya.");
-            recommendations.setText("Rekomendasi akan tampil sesuai kategori insiden.");
-            actionsRecorded.setText("Belum ada tindakan tercatat.");
-            timeline.setText("Riwayat penanganan akan tampil di sini.");
+            issueTitle.setRows(1);
+            issueSubtitle.setText("Pilih insiden dari antrean.");
+            score.setText("-");
+            analyst.setText("-");
+            reporter.setText("-");
+            aturTeksBerbaris(summary,
+                    "Pilih insiden dari antrean untuk melihat detailnya.", 2, 42);
+            aturTeksBerbaris(recommendations,
+                    "Rekomendasi akan tampil sesuai kategori insiden.", 2, 42);
+            aturTeksBerbaris(actionsRecorded, "Belum ada tindakan tercatat.", 2, 42);
+            aturTeksBerbaris(timeline, "Riwayat penanganan akan tampil di sini.", 2, 42);
+            analyst.setRows(1);
+            reporter.setRows(1);
         } else {
             issueTitle.setText(insiden.getJudul());
+            issueTitle.setRows(Math.max(1, (insiden.getJudul().length() + 27) / 28));
+            issueSubtitle.setText("#" + insiden.getId() + " · " + labelKategori(insiden));
             badges.add(Badge.untukRisiko(insiden.getTingkatRisiko()));
             badges.add(Badge.untukStatus(insiden.getStatus()));
-            score.setText("Skor risiko " + insiden.getSkorRisiko());
-            analyst.setText("Analis: " + (insiden.getAnalis() == null
-                    ? "Belum ditugaskan" : insiden.getAnalis().getNama()));
-            summary.setText(ringkasan(insiden));
-            recommendations.setText(teksRekomendasi(insiden));
-            actionsRecorded.setText(teksTindakan(insiden));
-            timeline.setText(teksRiwayat(insiden));
+            score.setText(Integer.toString(insiden.getSkorRisiko()));
+            analyst.setText(insiden.getAnalis() == null
+                    ? "Belum ditugaskan" : insiden.getAnalis().getNama());
+            reporter.setText(insiden.getPelapor().getNama()
+                    + " · " + insiden.getPelapor().getDepartemen());
+            aturTeksBerbaris(summary, ringkasan(insiden), 3, 42);
+            aturTeksBerbaris(recommendations, teksRekomendasi(insiden), 2, 42);
+            aturTeksBerbaris(actionsRecorded, teksTindakan(insiden), 2, 42);
+            aturTeksBerbaris(timeline, teksRiwayat(insiden), 2, 42);
+            aturTeksBerbaris(analyst, analyst.getText(), 1, 25);
+            aturTeksBerbaris(reporter, reporter.getText(), 1, 25);
             for (JenisTindakan jenis : insiden.rekomendasiTindakan()) {
                 actionType.addItem(jenis);
             }
         }
         perbaruiPlaybook(insiden);
+        perbaruiUkuranBagian();
         badges.revalidate();
         badges.repaint();
         notification.setText(" ");
@@ -144,35 +173,33 @@ public class DetailInsidenPanel extends JPanel {
     }
 
     private JPanel createHeader() {
-        JPanel header = new JPanel(new BorderLayout(0, 4));
+        JPanel header = new JPanel(new BorderLayout());
         header.setOpaque(false);
         JLabel title = new JLabel("Detail Insiden");
-        title.setFont(Tema.judulFont(32));
-        title.setForeground(Tema.TEKS);
-        JLabel subtitle = new JLabel("Informasi, tindakan, dan riwayat penanganan.");
-        subtitle.setFont(Tema.FONT.deriveFont(14f));
-        subtitle.setForeground(Tema.TEKS_REDUP);
-        header.add(title, BorderLayout.NORTH);
-        header.add(subtitle, BorderLayout.CENTER);
+        title.setFont(Tema.judulFont(22));
+        title.setForeground(Tema.AKSEN_GELAP);
+        header.add(title, BorderLayout.CENTER);
         return header;
     }
 
     private JScrollPane createScrollableDetails() {
-        PanelScrollable sections = new PanelScrollable();
         sections.setOpaque(false);
         sections.setLayout(new BoxLayout(sections, BoxLayout.Y_AXIS));
         sections.add(createOverviewCard());
-        sections.add(Box.createVerticalStrut(20));
+        sections.add(Box.createVerticalStrut(12));
         sections.add(createPlaybookCard());
-        sections.add(Box.createVerticalStrut(20));
-        sections.add(createSection("Rekomendasi tindakan", recommendations));
-        sections.add(Box.createVerticalStrut(20));
-        sections.add(createSection("Tindakan tercatat", actionsRecorded));
-        sections.add(Box.createVerticalStrut(20));
-        sections.add(createSection("Riwayat", timeline));
-        sections.add(Box.createVerticalStrut(20));
+        sections.add(Box.createVerticalStrut(8));
+        sections.add(createDivider());
+        sections.add(Box.createVerticalStrut(12));
+        sections.add(createTimelineSection());
+        sections.add(Box.createVerticalStrut(12));
         sections.add(createControls());
-
+        sections.add(Box.createVerticalStrut(12));
+        sections.add(createSection("Ringkasan laporan", summary));
+        sections.add(Box.createVerticalStrut(12));
+        sections.add(createSection("Rekomendasi tindakan", recommendations));
+        sections.add(Box.createVerticalStrut(12));
+        sections.add(createSection("Tindakan tercatat", actionsRecorded));
         JScrollPane scroll = new JScrollPane(sections);
         scroll.setBorder(null);
         scroll.setOpaque(false);
@@ -182,39 +209,48 @@ public class DetailInsidenPanel extends JPanel {
         return scroll;
     }
 
-    private KartuPanel createOverviewCard() {
-        KartuPanel card = new KartuPanel();
-        card.setLayout(new BorderLayout(0, 10));
-        JPanel top = new JPanel(new BorderLayout(0, 8));
-        top.setOpaque(false);
-        issueTitle.setFont(Tema.FONT.deriveFont(Font.BOLD, 16f));
+    private JPanel createOverviewCard() {
+        JPanel card = new JPanel();
+        overviewCard = card;
+        card.setOpaque(false);
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+        issueTitle.setFont(Tema.judulFont(21));
         issueTitle.setForeground(Tema.TEKS);
+        issueSubtitle.setFont(Tema.FONT.deriveFont(Font.BOLD, 13f));
+        issueSubtitle.setForeground(Tema.TEKS_REDUP);
         badges.setOpaque(false);
-        top.add(issueTitle, BorderLayout.NORTH);
-        top.add(badges, BorderLayout.CENTER);
+        card.add(issueTitle);
+        aturLebarPenuh(issueTitle);
+        card.add(Box.createVerticalStrut(2));
+        card.add(issueSubtitle);
+        aturLebarPenuh(issueSubtitle);
+        card.add(Box.createVerticalStrut(6));
+        card.add(badges);
+        aturLebarPenuh(badges);
+        card.add(Box.createVerticalStrut(8));
+        card.add(createDivider());
         aturAreaInformasi(score, Font.BOLD);
-        aturAreaInformasi(analyst, Font.BOLD);
-        card.add(top, BorderLayout.NORTH);
-        JPanel metadata = new JPanel();
+        aturAreaInformasi(analyst, Font.PLAIN);
+        aturAreaInformasi(reporter, Font.PLAIN);
+        JPanel metadata = new JPanel(new GridBagLayout());
         metadata.setOpaque(false);
-        metadata.setLayout(new BoxLayout(metadata, BoxLayout.Y_AXIS));
-        metadata.add(score);
-        metadata.add(analyst);
-        JPanel body = new JPanel(new BorderLayout(0, 8));
-        body.setOpaque(false);
-        body.add(sectionContent(summary), BorderLayout.CENTER);
-        body.add(metadata, BorderLayout.SOUTH);
-        card.add(body, BorderLayout.CENTER);
-        Dimension batas = card.getPreferredSize();
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, batas.height));
+        tambahMetadata(metadata, 0, "Skor risiko", score);
+        tambahMetadata(metadata, 1, "Analis", analyst);
+        tambahMetadata(metadata, 2, "Pelapor", reporter);
+        card.add(Box.createVerticalStrut(6));
+        card.add(metadata);
+        aturLebarPenuh(metadata);
+        card.add(Box.createVerticalStrut(8));
+        card.add(createDivider());
+        aturLebarPenuh(card);
         return card;
     }
 
-    private KartuPanel createPlaybookCard() {
-        KartuPanel card = new KartuPanel();
-        card.setLayout(new BorderLayout(0, 10));
-        JPanel header = new JPanel(new BorderLayout(0, 5));
-        header.setOpaque(false);
+    private JPanel createPlaybookCard() {
+        JPanel card = new JPanel();
+        playbookCard = card;
+        card.setOpaque(false);
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
         JLabel title = new JLabel("Playbook");
         title.setFont(Tema.FONT.deriveFont(Font.BOLD, 13f));
         title.setForeground(Tema.TEKS);
@@ -225,8 +261,10 @@ public class DetailInsidenPanel extends JPanel {
         playbookName.setWrapStyleWord(true);
         playbookName.setOpaque(false);
         playbookName.setBorder(BorderFactory.createEmptyBorder());
-        header.add(title, BorderLayout.NORTH);
-        header.add(playbookName, BorderLayout.CENTER);
+        card.add(title);
+        card.add(Box.createVerticalStrut(2));
+        card.add(playbookName);
+        card.add(Box.createVerticalStrut(6));
 
         JPanel progressPanel = new JPanel(new BorderLayout(8, 0));
         progressPanel.setOpaque(false);
@@ -239,42 +277,123 @@ public class DetailInsidenPanel extends JPanel {
 
         playbookSteps.setOpaque(false);
         playbookSteps.setLayout(new javax.swing.BoxLayout(playbookSteps, javax.swing.BoxLayout.Y_AXIS));
-        card.add(header, BorderLayout.NORTH);
-        JPanel content = new JPanel(new BorderLayout(0, 8));
-        content.setOpaque(false);
-        content.add(progressPanel, BorderLayout.NORTH);
-        content.add(playbookSteps, BorderLayout.CENTER);
-        card.add(content, BorderLayout.CENTER);
+        card.add(progressPanel);
+        aturLebarPenuh(progressPanel);
+        card.add(Box.createVerticalStrut(4));
+        card.add(playbookSteps);
+        aturLebarPenuh(playbookSteps);
+        aturLebarPenuh(card);
         return card;
     }
 
-    private KartuPanel createSection(String title, JTextArea content) {
-        KartuPanel card = new KartuPanel();
-        card.setLayout(new BorderLayout(0, 9));
+    private JPanel createSection(String title, JTextArea content) {
+        JPanel section = new JPanel(new BorderLayout(0, 5));
+        section.setOpaque(false);
         JLabel heading = new JLabel(title);
-        heading.setFont(Tema.FONT.deriveFont(Font.BOLD, 13f));
-        heading.setForeground(Tema.TEKS);
-        card.add(heading, BorderLayout.NORTH);
-        card.add(sectionContent(content), BorderLayout.CENTER);
-        Dimension batas = card.getPreferredSize();
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, batas.height));
-        return card;
+        heading.setFont(Tema.FONT.deriveFont(Font.BOLD, 12f));
+        heading.setForeground(Tema.TEKS_REDUP);
+        section.add(heading, BorderLayout.NORTH);
+        section.add(content, BorderLayout.CENTER);
+        aturLebarPenuh(section);
+        return section;
     }
 
-    private static JScrollPane sectionContent(JTextArea content) {
-        JScrollPane scroll = new JScrollPane(content);
-        scroll.setBorder(null);
-        scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
-        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        return scroll;
+    private JPanel createTimelineSection() {
+        JPanel section = new JPanel(new BorderLayout(0, 5));
+        section.setOpaque(false);
+        JLabel heading = new JLabel("Riwayat");
+        heading.setFont(Tema.FONT.deriveFont(Font.BOLD, 12f));
+        heading.setForeground(Tema.TEKS_REDUP);
+        JPanel content = new JPanel(new BorderLayout(8, 0));
+        content.setOpaque(false);
+        content.add(new TitikRiwayat(), BorderLayout.WEST);
+        content.add(timeline, BorderLayout.CENTER);
+        section.add(heading, BorderLayout.NORTH);
+        section.add(content, BorderLayout.CENTER);
+        aturLebarPenuh(content);
+        aturLebarPenuh(section);
+        return section;
+    }
+
+    private static void tambahMetadata(
+            JPanel panel, int baris, String label, JTextArea nilai) {
+        JLabel keterangan = new JLabel(label);
+        keterangan.setFont(Tema.FONT.deriveFont(12f));
+        keterangan.setForeground(Tema.TEKS);
+        GridBagConstraints kiri = new GridBagConstraints();
+        kiri.gridx = 0;
+        kiri.gridy = baris;
+        kiri.anchor = GridBagConstraints.NORTHWEST;
+        kiri.insets = new Insets(2, 0, 2, 8);
+        panel.add(keterangan, kiri);
+        GridBagConstraints kanan = new GridBagConstraints();
+        kanan.gridx = 1;
+        kanan.gridy = baris;
+        kanan.weightx = 1;
+        kanan.fill = GridBagConstraints.HORIZONTAL;
+        kanan.anchor = GridBagConstraints.NORTHWEST;
+        kanan.insets = new Insets(2, 0, 2, 0);
+        panel.add(nilai, kanan);
+    }
+
+    private static JSeparator createDivider() {
+        JSeparator separator = new JSeparator();
+        separator.setForeground(Tema.GARIS);
+        separator.setAlignmentX(LEFT_ALIGNMENT);
+        separator.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                separator.getPreferredSize().height));
+        return separator;
+    }
+
+    private static void aturLebarPenuh(JComponent component) {
+        component.setAlignmentX(LEFT_ALIGNMENT);
+        Dimension preferred = component.getPreferredSize();
+        component.setMaximumSize(new Dimension(Integer.MAX_VALUE, preferred.height));
+    }
+
+    private static void aturTeksBerbaris(
+            JTextArea area, String teks, int barisMinimum, int karakterPerBaris) {
+        area.setText(teks);
+        int baris = teks.lines()
+                .mapToInt(line -> Math.max(1,
+                        (line.length() + karakterPerBaris - 1) / karakterPerBaris))
+                .sum();
+        area.setRows(Math.max(barisMinimum, baris));
+        aturLebarPenuh(area);
+    }
+
+    private void perbaruiUkuranBagian() {
+        aturLebarPenuh(issueTitle);
+        aturLebarPenuh(issueSubtitle);
+        aturLebarPenuh(badges);
+        aturLebarPenuh(score);
+        aturLebarPenuh(analyst);
+        aturLebarPenuh(reporter);
+        aturLebarPenuh(overviewCard);
+        aturLebarPenuh(playbookName);
+        aturLebarPenuh(playbookSteps);
+        aturLebarPenuh(playbookCard);
+        for (java.awt.Component component : sections.getComponents()) {
+            if (component instanceof JComponent swing) {
+                aturLebarPenuh(swing);
+            }
+        }
+        sections.revalidate();
+        sections.repaint();
     }
 
     private JPanel createControls() {
-        KartuPanel controls = new KartuPanel();
-        controls.setLayout(new BorderLayout(0, 10));
-        controls.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
-        JPanel inputs = new JPanel(new GridLayout(0, 1, 0, 7));
+        JPanel controls = new JPanel();
+        controls.setOpaque(false);
+        controls.setLayout(new BoxLayout(controls, BoxLayout.Y_AXIS));
+        JLabel title = new JLabel("Tindakan");
+        title.setFont(Tema.FONT.deriveFont(Font.BOLD, 12f));
+        title.setForeground(Tema.TEKS_REDUP);
+        controls.add(title);
+        aturLebarPenuh(title);
+        controls.add(Box.createVerticalStrut(6));
+
+        JPanel inputs = new JPanel(new GridLayout(1, 2, 8, 0));
         inputs.setOpaque(false);
         InputModern.gaya(actionType);
         InputModern.gaya(actionDescription);
@@ -282,9 +401,8 @@ public class DetailInsidenPanel extends JPanel {
         inputs.add(actionType);
         inputs.add(actionDescription);
 
-        JPanel buttons = new JPanel();
+        JPanel buttons = new JPanel(new GridLayout(3, 2, 8, 8));
         buttons.setOpaque(false);
-        buttons.setLayout(new BoxLayout(buttons, BoxLayout.Y_AXIS));
         aturTombol(start);
         aturTombol(record);
         aturTombol(escalate);
@@ -292,22 +410,23 @@ public class DetailInsidenPanel extends JPanel {
         aturTombol(resolve);
         aturTombol(exportSummary);
         buttons.add(start);
-        buttons.add(Box.createVerticalStrut(12));
         buttons.add(record);
-        buttons.add(Box.createVerticalStrut(12));
         buttons.add(escalate);
-        buttons.add(Box.createVerticalStrut(12));
         buttons.add(requestInfo);
-        buttons.add(Box.createVerticalStrut(12));
         buttons.add(resolve);
-        buttons.add(Box.createVerticalStrut(12));
         buttons.add(exportSummary);
 
         notification.setFont(Tema.FONT.deriveFont(11f));
         notification.setForeground(Tema.TEKS_REDUP);
-        controls.add(inputs, BorderLayout.NORTH);
-        controls.add(buttons, BorderLayout.CENTER);
-        controls.add(notification, BorderLayout.SOUTH);
+        controls.add(inputs);
+        controls.add(Box.createVerticalStrut(8));
+        controls.add(buttons);
+        controls.add(Box.createVerticalStrut(4));
+        controls.add(notification);
+        aturLebarPenuh(notification);
+        aturLebarPenuh(inputs);
+        aturLebarPenuh(buttons);
+        aturLebarPenuh(controls);
         return controls;
     }
 
@@ -364,7 +483,7 @@ public class DetailInsidenPanel extends JPanel {
             cek.setSelected(selesai);
             cek.setEnabled(false);
             cek.setOpaque(false);
-            JTextArea instruksi = area(2);
+            JTextArea instruksi = area(1);
             instruksi.setFont(Tema.FONT.deriveFont(11f));
             instruksi.setForeground(Tema.TEKS);
             instruksi.setText(langkahPlaybook.urutan() + ". " + langkahPlaybook.instruksi()
@@ -373,17 +492,13 @@ public class DetailInsidenPanel extends JPanel {
             baris.setOpaque(false);
             baris.add(cek, BorderLayout.WEST);
             baris.add(instruksi, BorderLayout.CENTER);
+            aturLebarPenuh(baris);
             playbookSteps.add(baris);
         }
     }
 
     private static String ringkasan(Insiden insiden) {
-        return "ID: " + insiden.getId()
-                + "\nKategori: " + labelKategori(insiden)
-                + "\nStatus: " + insiden.getStatus()
-                + "\nPelapor: " + insiden.getPelapor().getNama()
-                + "\n\n" + insiden.getDeskripsi()
-                + detailKategori(insiden);
+        return insiden.getDeskripsi() + detailKategori(insiden);
     }
 
     private static String detailKategori(Insiden insiden) {
@@ -425,7 +540,10 @@ public class DetailInsidenPanel extends JPanel {
 
     private static String teksRiwayat(Insiden insiden) {
         return insiden.getRiwayat().stream()
-                .map(Object::toString)
+                .map(entri -> entri.getWaktu().format(FORMAT_WAKTU)
+                        + " · " + entri.getAktor()
+                        + " — " + entri.getCatatan()
+                        + " (" + entri.getStatusBaru() + ")")
                 .reduce((first, second) -> first + "\n\n" + second)
                 .orElse("Belum ada riwayat.");
     }
@@ -651,5 +769,23 @@ public class DetailInsidenPanel extends JPanel {
     @FunctionalInterface
     private interface Operasi {
         void jalankan() throws InsidenTidakValidException, TransisiStatusTidakValidException;
+    }
+
+    private static final class TitikRiwayat extends JComponent {
+
+        private TitikRiwayat() {
+            setPreferredSize(new Dimension(10, 14));
+        }
+
+        @Override
+        protected void paintComponent(java.awt.Graphics graphics) {
+            java.awt.Graphics2D g2 = (java.awt.Graphics2D) graphics.create();
+            g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+                    java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(Tema.RISIKO_RENDAH);
+            g2.fillRoundRect(4, 5, 2, Math.max(0, getHeight() - 5), 2, 2);
+            g2.fillOval(1, 0, 8, 8);
+            g2.dispose();
+        }
     }
 }

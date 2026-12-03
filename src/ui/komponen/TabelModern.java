@@ -4,8 +4,9 @@ import cyberrespond.model.StatusInsiden;
 import cyberrespond.model.TingkatRisiko;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.util.Locale;
 import javax.swing.JPanel;
 import javax.swing.JTable;
@@ -104,9 +105,8 @@ public class TabelModern extends JTable {
     private static class BadgeRenderer extends JPanel implements TableCellRenderer {
 
         private BadgeRenderer() {
-            super(new FlowLayout(FlowLayout.LEFT, 0, 0));
+            super(new GridBagLayout());
             setOpaque(true);
-            setBorder(new EmptyBorder(0, 8, 0, 0));
         }
 
         @Override
@@ -120,7 +120,10 @@ public class TabelModern extends JTable {
                 badge = Badge.untukStatus(status);
             }
             if (badge != null) {
-                add(badge);
+                GridBagConstraints constraints = new GridBagConstraints();
+                constraints.anchor = GridBagConstraints.WEST;
+                constraints.insets = new java.awt.Insets(0, 8, 0, 0);
+                add(badge, constraints);
             }
             setBackground(selected ? WARNA_SELEKSI : Tema.KARTU);
             return this;
