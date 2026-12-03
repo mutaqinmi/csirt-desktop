@@ -37,6 +37,7 @@ public class FormLaporPanel extends JPanel {
 
     private final InsidenManager manager;
     private final Consumer<String> onSubmitted;
+    private final Pelapor pelaporAktif;
     private final JTextField namaPelapor = new JTextField();
     private final JTextField departemen = new JTextField();
     private final JComboBox<String> kategori = new JComboBox<>(
@@ -52,12 +53,24 @@ public class FormLaporPanel extends JPanel {
     private final JLabel notification = new JLabel(" ");
 
     public FormLaporPanel(InsidenManager manager, Consumer<String> onSubmitted) {
+        this(manager, onSubmitted, null);
+    }
+
+    public FormLaporPanel(
+            InsidenManager manager, Consumer<String> onSubmitted, Pelapor pelaporAktif) {
         super(new BorderLayout(0, 20));
         this.manager = Objects.requireNonNull(manager);
         this.onSubmitted = Objects.requireNonNull(onSubmitted);
+        this.pelaporAktif = pelaporAktif;
         setOpaque(false);
         InputModern.gaya(namaPelapor);
         InputModern.gaya(departemen);
+        if (pelaporAktif != null) {
+            namaPelapor.setText(pelaporAktif.getNama());
+            namaPelapor.setEditable(false);
+            departemen.setText(pelaporAktif.getDepartemen());
+            departemen.setEditable(false);
+        }
         InputModern.gaya(kategori);
         InputModern.gaya(judul);
         InputModern.gaya(dampak);
@@ -284,7 +297,9 @@ public class FormLaporPanel extends JPanel {
             if (jenisKategori == null) {
                 throw new InsidenTidakValidException("Kategori ancaman wajib dipilih.");
             }
-            Pelapor pelapor = new Pelapor(0, namaPelapor.getText(), departemen.getText());
+            Pelapor pelapor = pelaporAktif == null
+                    ? new Pelapor(0, namaPelapor.getText(), departemen.getText())
+                    : pelaporAktif;
             FormLaporan form = new FormLaporan(
                     jenisKategori,
                     judul.getText(),

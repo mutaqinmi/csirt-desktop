@@ -1,19 +1,24 @@
 package cyberrespond.service;
 
 import cyberrespond.exception.AnalisTidakTersediaException;
+import cyberrespond.exception.EksporGagalException;
 import cyberrespond.exception.InsidenTidakValidException;
 import cyberrespond.exception.TransisiStatusTidakValidException;
 import cyberrespond.model.Analis;
 import cyberrespond.model.Insiden;
 import cyberrespond.model.JenisTindakan;
+import cyberrespond.model.Notifikasi;
 import cyberrespond.model.Pelapor;
 import cyberrespond.model.PetugasSOC;
+import cyberrespond.model.PeranPengguna;
 import cyberrespond.model.RiwayatPenanganan;
 import cyberrespond.model.StatusInsiden;
 import cyberrespond.model.TindakanPenanganan;
 import cyberrespond.model.TingkatRisiko;
 import cyberrespond.repository.AnalisRepository;
 import cyberrespond.repository.InsidenRepository;
+import cyberrespond.repository.NotifikasiRepository;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -33,6 +38,7 @@ public class InsidenManager {
     private final InsidenFactory factory;
     private final LayananPenugasan layananPenugasan;
     private final CopyOnWriteArrayList<PengamatInsiden> pengamat = new CopyOnWriteArrayList<>();
+    private NotifikasiRepository notifikasiRepository;
 
     public InsidenManager(InsidenRepository insidenRepository, AnalisRepository analisRepository) {
         this.insidenRepository = Objects.requireNonNull(
@@ -87,6 +93,16 @@ public class InsidenManager {
         this.factory = new InsidenFactory(idBerikutnya);
     }
 
+    public InsidenManager(
+            InsidenRepository insidenRepository,
+            AnalisRepository analisRepository,
+            NotifikasiRepository notifikasiRepository) {
+        this(insidenRepository, analisRepository);
+        this.notifikasiRepository = Objects.requireNonNull(
+                notifikasiRepository, "NotifikasiRepository wajib diisi.");
+        tambahPengamat(new PencatatNotifikasi(notifikasiRepository));
+    }
+
     public void setStrategiPenugasan(StrategiPenugasan strategi) {
         layananPenugasan.setStrategi(strategi);
     }
@@ -97,6 +113,48 @@ public class InsidenManager {
 
     public List<StrategiPenugasan> daftarStrategi() {
         return STRATEGI_PENUGASAN;
+    }
+
+    public List<Analis> daftarAnalis() {
+        return Objects.requireNonNull(
+                analisRepository.semuaAnalis(), "Repository mengembalikan daftar analis kosong.");
+    }
+
+    public List<Notifikasi> notifikasiUntuk(PeranPengguna peran, String nama) {
+        return ambilNotifikasiRepository().untuk(peran, nama);
+    }
+
+    public int jumlahNotifikasiBelumDibaca(PeranPengguna peran, String nama) {
+        return ambilNotifikasiRepository().jumlahBelumDibaca(peran, nama);
+    }
+
+    public void tandaiNotifikasiDibaca(int id) {
+        ambilNotifikasiRepository().tandaiDibaca(id);
+    }
+
+    public void tandaiSemuaNotifikasiDibaca(PeranPengguna peran, String nama) {
+        NotifikasiRepository repository = ambilNotifikasiRepository();
+        for (Notifikasi notifikasi : repository.untuk(peran, nama)) {
+            if (!notifikasi.isDibaca()) {
+                repository.tandaiDibaca(notifikasi.getId());
+            }
+        }
+    }
+
+    public void eksporCsv(List<Insiden> data, Path tujuan) throws EksporGagalException {
+        new EksportCsv().ekspor(data, tujuan);
+    }
+
+    public void eksporRingkasan(int idInsiden, Path tujuan)
+            throws InsidenTidakValidException, EksporGagalException {
+        new EksportTeks().ekspor(List.of(ambilInsiden(idInsiden)), tujuan);
+    }
+
+    private NotifikasiRepository ambilNotifikasiRepository() {
+        if (notifikasiRepository == null) {
+            throw new IllegalStateException("NotifikasiRepository belum dikonfigurasi.");
+        }
+        return notifikasiRepository;
     }
 
     public void tambahPengamat(PengamatInsiden pengamatBaru) {

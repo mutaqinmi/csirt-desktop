@@ -2,12 +2,16 @@ package ui;
 
 import cyberrespond.exception.InsidenTidakValidException;
 import cyberrespond.exception.TransisiStatusTidakValidException;
+import cyberrespond.exception.EksporGagalException;
+import cyberrespond.model.Aksi;
 import cyberrespond.model.Insiden;
 import cyberrespond.model.InsidenDDoS;
 import cyberrespond.model.InsidenKebocoranData;
 import cyberrespond.model.InsidenMalware;
 import cyberrespond.model.InsidenPhishing;
 import cyberrespond.model.JenisTindakan;
+import cyberrespond.model.LangkahPlaybook;
+import cyberrespond.model.PetugasSOC;
 import cyberrespond.model.StatusInsiden;
 import cyberrespond.model.TindakanPenanganan;
 import cyberrespond.service.InsidenManager;
@@ -18,6 +22,9 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.Window;
+import java.io.File;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -25,10 +32,13 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
+import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
@@ -42,9 +52,14 @@ import ui.komponen.TombolSekunder;
 public class DetailInsidenPanel extends JPanel {
 
     private final InsidenManager manager;
+    private final PetugasSOC petugas;
     private final JLabel issueTitle = new JLabel("Pilih insiden");
     private final JLabel score = new JLabel("Skor risiko -");
     private final JPanel badges = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
+    private final JLabel playbookName = new JLabel("Pilih insiden untuk melihat playbook.");
+    private final JLabel playbookProgressText = new JLabel("0%");
+    private final JPanel playbookSteps = new JPanel();
+    private final JProgressBar playbookProgress = new JProgressBar(0, 100);
     private final JTextArea summary = area(5);
     private final JTextArea recommendations = area(3);
     private final JTextArea actionsRecorded = area(4);
@@ -55,14 +70,21 @@ public class DetailInsidenPanel extends JPanel {
     private final JButton start = new TombolSekunder("Mulai penanganan");
     private final JButton record = new TombolPrimer("Catat tindakan");
     private final JButton escalate = new TombolSekunder("Eskalasi");
+    private final JButton requestInfo = new TombolSekunder("Minta info");
     private final JButton resolve = new TombolPrimer("Selesaikan");
+    private final JButton exportSummary = new TombolSekunder("Ekspor ringkasan");
     private Insiden selected;
     private Consumer<Insiden> onChanged = ignored -> {
     };
 
     public DetailInsidenPanel(InsidenManager manager) {
+        this(manager, new PetugasSOC(0, "Petugas SOC"));
+    }
+
+    public DetailInsidenPanel(InsidenManager manager, PetugasSOC petugas) {
         super(new BorderLayout(0, 14));
         this.manager = Objects.requireNonNull(manager);
+        this.petugas = Objects.requireNonNull(petugas);
         setOpaque(false);
         add(createHeading(), BorderLayout.NORTH);
         add(createScrollableDetails(), BorderLayout.CENTER);
@@ -71,7 +93,9 @@ public class DetailInsidenPanel extends JPanel {
         start.addActionListener(event -> mulaiPenanganan());
         record.addActionListener(event -> catatTindakan());
         escalate.addActionListener(event -> eskalasi());
+        requestInfo.addActionListener(event -> mintaInfo());
         resolve.addActionListener(event -> selesaikan());
+        exportSummary.addActionListener(event -> eksporRingkasan());
         tampilkan(null);
     }
 
@@ -104,6 +128,7 @@ public class DetailInsidenPanel extends JPanel {
                 actionType.addItem(jenis);
             }
         }
+        perbaruiPlaybook(insiden);
         badges.revalidate();
         badges.repaint();
         notification.setText(" ");
@@ -129,6 +154,8 @@ public class DetailInsidenPanel extends JPanel {
         sections.setOpaque(false);
         sections.setLayout(new BoxLayout(sections, BoxLayout.Y_AXIS));
         sections.add(createOverviewCard());
+        sections.add(Box.createVerticalStrut(12));
+        sections.add(createPlaybookCard());
         sections.add(Box.createVerticalStrut(12));
         sections.add(createSection("Rekomendasi tindakan", recommendations));
         sections.add(Box.createVerticalStrut(12));
@@ -161,6 +188,39 @@ public class DetailInsidenPanel extends JPanel {
         card.add(score, BorderLayout.SOUTH);
         Dimension batas = card.getPreferredSize();
         card.setMaximumSize(new Dimension(Integer.MAX_VALUE, batas.height));
+        return card;
+    }
+
+    private KartuPanel createPlaybookCard() {
+        KartuPanel card = new KartuPanel();
+        card.setLayout(new BorderLayout(0, 10));
+        JPanel header = new JPanel(new BorderLayout(0, 5));
+        header.setOpaque(false);
+        JLabel title = new JLabel("Playbook");
+        title.setFont(Tema.FONT.deriveFont(Font.BOLD, 13f));
+        title.setForeground(Tema.TEKS);
+        playbookName.setFont(Tema.FONT.deriveFont(12f));
+        playbookName.setForeground(Tema.TEKS_REDUP);
+        header.add(title, BorderLayout.NORTH);
+        header.add(playbookName, BorderLayout.CENTER);
+
+        JPanel progressPanel = new JPanel(new BorderLayout(8, 0));
+        progressPanel.setOpaque(false);
+        playbookProgress.setStringPainted(false);
+        playbookProgress.setForeground(Tema.AKSEN_GELAP);
+        playbookProgressText.setFont(Tema.FONT.deriveFont(Font.BOLD, 11f));
+        playbookProgressText.setForeground(Tema.TEKS_REDUP);
+        progressPanel.add(playbookProgress, BorderLayout.CENTER);
+        progressPanel.add(playbookProgressText, BorderLayout.EAST);
+
+        playbookSteps.setOpaque(false);
+        playbookSteps.setLayout(new javax.swing.BoxLayout(playbookSteps, javax.swing.BoxLayout.Y_AXIS));
+        card.add(header, BorderLayout.NORTH);
+        JPanel content = new JPanel(new BorderLayout(0, 8));
+        content.setOpaque(false);
+        content.add(progressPanel, BorderLayout.NORTH);
+        content.add(playbookSteps, BorderLayout.CENTER);
+        card.add(content, BorderLayout.CENTER);
         return card;
     }
 
@@ -197,12 +257,14 @@ public class DetailInsidenPanel extends JPanel {
         inputs.add(actionType);
         inputs.add(actionDescription);
 
-        JPanel buttons = new JPanel(new GridLayout(2, 2, 7, 7));
+        JPanel buttons = new JPanel(new GridLayout(3, 2, 7, 7));
         buttons.setOpaque(false);
         buttons.add(start);
         buttons.add(record);
         buttons.add(escalate);
+        buttons.add(requestInfo);
         buttons.add(resolve);
+        buttons.add(exportSummary);
 
         notification.setFont(Tema.FONT.deriveFont(11f));
         notification.setForeground(Tema.TEKS_REDUP);
@@ -222,6 +284,38 @@ public class DetailInsidenPanel extends JPanel {
         area.setOpaque(false);
         area.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
         return area;
+    }
+
+    private void perbaruiPlaybook(Insiden insiden) {
+        playbookSteps.removeAll();
+        if (insiden == null) {
+            playbookName.setText("Pilih insiden untuk melihat playbook.");
+            playbookProgress.setValue(0);
+            playbookProgressText.setText("0%");
+            playbookSteps.add(new JLabel("Langkah playbook akan tampil di sini."));
+            return;
+        }
+
+        List<LangkahPlaybook> langkah = insiden.getPlaybook().getLangkah().stream()
+                .sorted(Comparator.comparingInt(LangkahPlaybook::urutan))
+                .toList();
+        int persen = insiden.getPlaybook().persenProgres(insiden);
+        playbookName.setText(insiden.getPlaybook().getNama());
+        playbookProgress.setValue(persen);
+        playbookProgressText.setText(persen + "%");
+        for (LangkahPlaybook langkahPlaybook : langkah) {
+            boolean selesai = insiden.getTindakan().stream()
+                    .anyMatch(tindakan -> tindakan.getJenis() == langkahPlaybook.jenis());
+            JCheckBox baris = new JCheckBox(
+                    langkahPlaybook.urutan() + ". " + langkahPlaybook.instruksi()
+                    + (langkahPlaybook.wajib() ? "  ·  WAJIB" : ""));
+            baris.setSelected(selesai);
+            baris.setEnabled(false);
+            baris.setOpaque(false);
+            baris.setFont(Tema.FONT.deriveFont(11f));
+            baris.setForeground(Tema.TEKS);
+            playbookSteps.add(baris);
+        }
     }
 
     private static String ringkasan(Insiden insiden) {
@@ -312,8 +406,10 @@ public class DetailInsidenPanel extends JPanel {
         actionType.setEnabled(handling);
         actionDescription.setEnabled(handling);
         record.setEnabled(handling);
+        requestInfo.setEnabled(handling && petugas.boleh(Aksi.MINTA_INFO));
         escalate.setEnabled(assigned && (assignedStatus || handling));
         resolve.setEnabled(handling && !selected.getTindakan().isEmpty());
+        exportSummary.setEnabled(selected != null);
     }
 
     private void mulaiPenanganan() {
@@ -352,8 +448,26 @@ public class DetailInsidenPanel extends JPanel {
                 "Insiden dieskalasi dan kembali ke antrean.");
     }
 
+    private void mintaInfo() {
+        if (selected == null) {
+            return;
+        }
+        String pertanyaan = tampilkanDialog("Minta informasi", "Pertanyaan untuk pelapor");
+        if (pertanyaan == null) {
+            return;
+        }
+        jalankanOperasi(
+                () -> manager.mintaInfo(selected.getId(), pertanyaan, petugas),
+                "Permintaan informasi dikirim kepada pelapor.");
+    }
+
     private void selesaikan() {
         if (selected == null || selected.getAnalis() == null) {
+            return;
+        }
+        boolean adaLangkahWajib = selected.getPlaybook().langkahBelumSelesai(selected).stream()
+                .anyMatch(LangkahPlaybook::wajib);
+        if (adaLangkahWajib && !konfirmasiLangkahWajib()) {
             return;
         }
         String ringkasan = tampilkanDialog("Selesaikan insiden", "Ringkasan penyelesaian");
@@ -363,6 +477,66 @@ public class DetailInsidenPanel extends JPanel {
         jalankanOperasi(
                 () -> manager.selesaikan(selected.getId(), ringkasan, selected.getAnalis()),
                 "Insiden berhasil diselesaikan.");
+    }
+
+    private boolean konfirmasiLangkahWajib() {
+        List<String> belumLengkap = selected.getPlaybook().langkahBelumSelesai(selected).stream()
+                .filter(LangkahPlaybook::wajib)
+                .map(LangkahPlaybook::instruksi)
+                .toList();
+        JDialog dialog = new JDialog(
+                SwingUtilities.getWindowAncestor(this),
+                "Langkah wajib belum lengkap",
+                Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+
+        KartuPanel content = new KartuPanel();
+        content.setLayout(new BorderLayout(0, 12));
+        JLabel warning = new JLabel(
+                "<html>Langkah wajib berikut belum dicatat:<br>"
+                + String.join("<br>", belumLengkap)
+                + "<br><br>Apakah Anda tetap ingin menyelesaikan insiden?</html>");
+        warning.setFont(Tema.FONT.deriveFont(12f));
+        warning.setForeground(Tema.TEKS);
+        content.add(warning, BorderLayout.CENTER);
+
+        AtomicReference<Boolean> lanjut = new AtomicReference<>(false);
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        buttons.setOpaque(false);
+        JButton batal = new TombolSekunder("Periksa kembali");
+        batal.addActionListener(event -> dialog.dispose());
+        JButton teruskan = new TombolPrimer("Tetap selesaikan");
+        teruskan.addActionListener(event -> {
+            lanjut.set(true);
+            dialog.dispose();
+        });
+        buttons.add(batal);
+        buttons.add(teruskan);
+        content.add(buttons, BorderLayout.SOUTH);
+        dialog.setContentPane(content);
+        dialog.setSize(500, 300);
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
+        return lanjut.get();
+    }
+
+    private void eksporRingkasan() {
+        if (selected == null) {
+            return;
+        }
+        JFileChooser chooser = new JFileChooser();
+        chooser.setSelectedFile(new File("insiden-" + selected.getId() + ".txt"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            manager.eksporRingkasan(selected.getId(), chooser.getSelectedFile().toPath());
+            notification.setForeground(Tema.RISIKO_RENDAH);
+            notification.setText("Ringkasan berhasil diekspor.");
+        } catch (EksporGagalException | InsidenTidakValidException | IllegalStateException ex) {
+            notification.setForeground(Tema.RISIKO_KRITIS);
+            notification.setText(ex.getMessage());
+        }
     }
 
     private void jalankanOperasi(Operasi operasi, String pesanSukses) {

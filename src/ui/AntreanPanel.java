@@ -1,6 +1,7 @@
 package ui;
 
 import cyberrespond.exception.AnalisTidakTersediaException;
+import cyberrespond.exception.EksporGagalException;
 import cyberrespond.exception.InsidenTidakValidException;
 import cyberrespond.exception.TransisiStatusTidakValidException;
 import cyberrespond.model.Insiden;
@@ -12,14 +13,18 @@ import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
+import java.awt.FlowLayout;
 import java.awt.GridLayout;
+import java.io.File;
 import java.util.List;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.JComboBox;
+import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JButton;
 import javax.swing.ListSelectionModel;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.table.DefaultTableModel;
@@ -28,6 +33,7 @@ import ui.komponen.EmptyState;
 import ui.komponen.InputModern;
 import ui.komponen.TabelModern;
 import ui.komponen.TombolPrimer;
+import ui.komponen.TombolSekunder;
 
 public class AntreanPanel extends JPanel {
 
@@ -35,11 +41,13 @@ public class AntreanPanel extends JPanel {
     private final Consumer<Insiden> onSelected;
     private final JComboBox<String> statusFilter = new JComboBox<>(new String[]{
         "Semua status", "BARU", "DITRIAGE", "DITUGASKAN",
-        "DALAM_PENANGANAN", "DIESKALASI", "SELESAI"
+        "DALAM_PENANGANAN", "MENUNGGU_INFO", "DIESKALASI",
+        "SELESAI", "DITUTUP", "DIBUKA_KEMBALI"
     });
     private final JComboBox<String> riskFilter = new JComboBox<>(
             new String[]{"Semua risiko", "RENDAH", "SEDANG", "TINGGI", "KRITIS"});
     private final JLabel notification = new JLabel(" ");
+    private final JButton exportCsv = new TombolSekunder("Ekspor CSV");
     private final JLabel[] metricValues = new JLabel[4];
     private final DefaultTableModel tableModel = new DefaultTableModel(
             new Object[]{"ID", "Judul insiden", "Kategori", "Risiko", "Skor", "Status", "Analis"}, 0) {
@@ -164,8 +172,13 @@ public class AntreanPanel extends JPanel {
         filters.add(riskFilter);
         TombolPrimer assign = new TombolPrimer("Tugaskan berikutnya");
         assign.addActionListener(event -> tugaskanBerikutnya());
+        exportCsv.addActionListener(event -> eksporCsv());
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.setOpaque(false);
+        actions.add(exportCsv);
+        actions.add(assign);
         toolbar.add(filters, BorderLayout.CENTER);
-        toolbar.add(assign, BorderLayout.EAST);
+        toolbar.add(actions, BorderLayout.EAST);
 
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         JScrollPane tableScroll = new JScrollPane(table);
@@ -196,6 +209,7 @@ public class AntreanPanel extends JPanel {
         StatusInsiden status = selectedStatus();
         TingkatRisiko risk = selectedRisk();
         visibleIncidents = manager.filterInsiden(status, risk);
+        exportCsv.setEnabled(!visibleIncidents.isEmpty());
         pengaturHasil.show(hasil, visibleIncidents.isEmpty() ? "kosong" : "tabel");
         int selectionRow = -1;
         for (int index = 0; index < visibleIncidents.size(); index++) {
@@ -266,13 +280,34 @@ public class AntreanPanel extends JPanel {
         }
     }
 
+    private void eksporCsv() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setSelectedFile(new File("insiden.csv"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            manager.eksporCsv(visibleIncidents, chooser.getSelectedFile().toPath());
+            notification.setForeground(Tema.RISIKO_RENDAH);
+            notification.setText("Daftar insiden berhasil diekspor.");
+        } catch (EksporGagalException | IllegalArgumentException | IllegalStateException ex) {
+            notification.setForeground(Tema.RISIKO_KRITIS);
+            notification.setText(ex.getMessage());
+        }
+    }
+
     private void perbaruiRingkasan() {
-        int menunggu = jumlah(StatusInsiden.DITRIAGE) + jumlah(StatusInsiden.DIESKALASI);
-        int ditangani = jumlah(StatusInsiden.DITUGASKAN) + jumlah(StatusInsiden.DALAM_PENANGANAN);
+        int menunggu = jumlah(StatusInsiden.DITRIAGE)
+                + jumlah(StatusInsiden.DIESKALASI)
+                + jumlah(StatusInsiden.DIBUKA_KEMBALI);
+        int ditangani = jumlah(StatusInsiden.DITUGASKAN)
+                + jumlah(StatusInsiden.DALAM_PENANGANAN)
+                + jumlah(StatusInsiden.MENUNGGU_INFO);
         metricValues[0].setText(Integer.toString(menunggu));
         metricValues[1].setText(Integer.toString(ditangani));
         metricValues[2].setText(Integer.toString(jumlah(StatusInsiden.DIESKALASI)));
-        metricValues[3].setText(Integer.toString(jumlah(StatusInsiden.SELESAI)));
+        metricValues[3].setText(Integer.toString(
+                jumlah(StatusInsiden.SELESAI) + jumlah(StatusInsiden.DITUTUP)));
     }
 
     private int jumlah(StatusInsiden status) {
