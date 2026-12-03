@@ -7,6 +7,7 @@ import cyberrespond.model.Analis;
 import cyberrespond.model.Insiden;
 import cyberrespond.model.JenisTindakan;
 import cyberrespond.model.Pelapor;
+import cyberrespond.model.PetugasSOC;
 import cyberrespond.model.RiwayatPenanganan;
 import cyberrespond.model.StatusInsiden;
 import cyberrespond.model.TindakanPenanganan;
@@ -67,7 +68,8 @@ public class InsidenManager {
         Map<Integer, List<Insiden>> tugasAktif = new HashMap<>();
         for (Insiden insiden : tersimpan) {
             if (insiden.getStatus() == StatusInsiden.DITUGASKAN
-                    || insiden.getStatus() == StatusInsiden.DALAM_PENANGANAN) {
+                    || insiden.getStatus() == StatusInsiden.DALAM_PENANGANAN
+                    || insiden.getStatus() == StatusInsiden.MENUNGGU_INFO) {
                 Analis penanggungJawab = insiden.getAnalis();
                 if (penanggungJawab == null || !analisTersimpan.containsKey(penanggungJawab.getId())) {
                     throw new IllegalStateException(
@@ -131,6 +133,61 @@ public class InsidenManager {
                 insiden.getAnalis().getNama(),
                 "Penanganan dimulai");
         insidenRepository.simpan(insiden);
+    }
+
+    public void mintaInfo(int idInsiden, String pertanyaan, PetugasSOC petugas)
+            throws InsidenTidakValidException, TransisiStatusTidakValidException {
+        if (petugas == null) {
+            throw new InsidenTidakValidException("Petugas SOC wajib diisi.");
+        }
+        if (pertanyaan == null || pertanyaan.trim().isEmpty()) {
+            throw new InsidenTidakValidException("Pertanyaan informasi wajib diisi.");
+        }
+
+        Insiden insiden = ambilInsiden(idInsiden);
+        insiden.ubahStatus(
+                StatusInsiden.MENUNGGU_INFO,
+                petugas.getNama(),
+                "Pertanyaan: " + pertanyaan.trim());
+        insidenRepository.simpan(insiden);
+    }
+
+    public void balasInfo(int idInsiden, String jawaban, Pelapor pelapor)
+            throws InsidenTidakValidException, TransisiStatusTidakValidException {
+        Insiden insiden = ambilInsiden(idInsiden);
+        periksaPemilik(insiden, pelapor);
+        if (jawaban == null || jawaban.trim().isEmpty()) {
+            throw new InsidenTidakValidException("Jawaban informasi wajib diisi.");
+        }
+
+        insiden.ubahStatus(
+                StatusInsiden.DALAM_PENANGANAN,
+                pelapor.getNama(),
+                "Jawaban: " + jawaban.trim());
+        insidenRepository.simpan(insiden);
+    }
+
+    public void konfirmasi(int idInsiden, boolean setuju, String alasan, Pelapor pelapor)
+            throws InsidenTidakValidException, TransisiStatusTidakValidException {
+        Insiden insiden = ambilInsiden(idInsiden);
+        periksaPemilik(insiden, pelapor);
+        if (insiden.getStatus() != StatusInsiden.SELESAI) {
+            throw new TransisiStatusTidakValidException(
+                    "Konfirmasi hanya dapat dilakukan pada insiden selesai.");
+        }
+        if (!setuju && (alasan == null || alasan.trim().isEmpty())) {
+            throw new InsidenTidakValidException("Alasan penolakan penyelesaian wajib diisi.");
+        }
+
+        StatusInsiden statusBaru = setuju
+                ? StatusInsiden.DITUTUP
+                : StatusInsiden.DIBUKA_KEMBALI;
+        String catatan = setuju ? "Penyelesaian dikonfirmasi" : alasan.trim();
+        insiden.ubahStatus(statusBaru, pelapor.getNama(), catatan);
+        insidenRepository.simpan(insiden);
+        if (!setuju) {
+            antrean.add(insiden);
+        }
     }
 
     public TindakanPenanganan catatTindakan(
@@ -207,7 +264,17 @@ public class InsidenManager {
         }
     }
 
+    private void periksaPemilik(Insiden insiden, Pelapor pelapor)
+            throws InsidenTidakValidException {
+        if (pelapor == null || !insiden.getPelapor().getNama().equalsIgnoreCase(pelapor.getNama())) {
+            throw new InsidenTidakValidException(
+                    "Operasi hanya dapat dilakukan oleh pelapor pemilik insiden.");
+        }
+    }
+
     private static boolean masukAntrean(StatusInsiden status) {
-        return status == StatusInsiden.DITRIAGE || status == StatusInsiden.DIESKALASI;
+        return status == StatusInsiden.DITRIAGE
+                || status == StatusInsiden.DIESKALASI
+                || status == StatusInsiden.DIBUKA_KEMBALI;
     }
 }
