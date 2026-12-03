@@ -5,6 +5,7 @@ import cyberrespond.exception.EksporGagalException;
 import cyberrespond.exception.InsidenTidakValidException;
 import cyberrespond.exception.TransisiStatusTidakValidException;
 import cyberrespond.model.Insiden;
+import cyberrespond.model.PetugasSOC;
 import cyberrespond.model.StatusInsiden;
 import cyberrespond.model.TingkatRisiko;
 import cyberrespond.service.InsidenManager;
@@ -12,33 +13,37 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Font;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.io.File;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.Objects;
 import javax.swing.BorderFactory;
+import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JButton;
 import javax.swing.ListSelectionModel;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.table.DefaultTableModel;
-import ui.komponen.KartuPanel;
 import ui.komponen.EmptyState;
 import ui.komponen.InputModern;
+import ui.komponen.KartuPanel;
 import ui.komponen.TabelModern;
 import ui.komponen.TombolPrimer;
 import ui.komponen.TombolSekunder;
 
-public class AntreanPanel extends JPanel {
+public class AntreanPanel extends HalamanPanel {
 
     private final InsidenManager manager;
-    private final Consumer<Insiden> onSelected;
+    private final Runnable onChanged;
     private final JComboBox<String> statusFilter = new JComboBox<>(new String[]{
         "Semua status", "BARU", "DITRIAGE", "DITUGASKAN",
         "DALAM_PENANGANAN", "MENUNGGU_INFO", "DIESKALASI",
@@ -69,58 +74,72 @@ public class AntreanPanel extends JPanel {
     private final TabelModern table = new TabelModern(tableModel);
     private final JPanel hasil = new JPanel(new CardLayout());
     private final CardLayout pengaturHasil = (CardLayout) hasil.getLayout();
+    private final DetailInsidenPanel detail;
     private List<Insiden> visibleIncidents = List.of();
     private int selectedId = -1;
+    private boolean sedangMemuat;
 
-    public AntreanPanel(InsidenManager manager, Consumer<Insiden> onSelected) {
-        super(new BorderLayout(0, 18));
-        this.manager = manager;
-        this.onSelected = onSelected;
+    public AntreanPanel(InsidenManager manager, PetugasSOC petugas, Runnable onChanged) {
+        super("Antrean Insiden",
+                "Prioritas berdasarkan tingkat risiko, skor, lalu waktu laporan.");
+        this.manager = Objects.requireNonNull(manager);
+        this.onChanged = Objects.requireNonNull(onChanged);
+        detail = new DetailInsidenPanel(manager, Objects.requireNonNull(petugas));
+        detail.setOnChanged(ignored -> {
+            refresh();
+            this.onChanged.run();
+        });
         setOpaque(false);
-        add(createHeading(), BorderLayout.NORTH);
-        add(createMainContent(), BorderLayout.CENTER);
-
+        table.aturLebarKolom(56, 220, 110, 105, 72, 145, 130);
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        setIsi(createMainContent());
         statusFilter.addActionListener(event -> refresh());
         riskFilter.addActionListener(event -> refresh());
         table.getSelectionModel().addListSelectionListener(this::onRowSelected);
+        exportCsv.addActionListener(event -> eksporCsv());
         refresh();
     }
 
     public void refresh() {
         refresh(selectedId);
-        perbaruiRingkasan();
     }
 
-    public void pilihInsiden(Insiden insiden) {
-        selectedId = insiden == null ? -1 : insiden.getId();
-        refresh(selectedId);
-    }
-
-    private JPanel createHeading() {
-        JPanel heading = new JPanel(new BorderLayout(0, 5));
-        heading.setOpaque(false);
-        JLabel title = new JLabel("Antrean Insiden");
-        title.setFont(Tema.judulFont(32));
-        title.setForeground(Tema.TEKS);
-        JLabel subtitle = new JLabel(
-                "Prioritas berdasarkan tingkat risiko, skor, lalu waktu laporan.");
-        subtitle.setFont(Tema.FONT.deriveFont(14f));
-        subtitle.setForeground(Tema.TEKS_REDUP);
-        heading.add(title, BorderLayout.NORTH);
-        heading.add(subtitle, BorderLayout.CENTER);
-        return heading;
+    public void pilihInsiden(int idInsiden) {
+        statusFilter.setSelectedIndex(0);
+        riskFilter.setSelectedIndex(0);
+        refresh(idInsiden);
     }
 
     private JPanel createMainContent() {
-        JPanel content = new JPanel(new BorderLayout(0, 16));
+        JPanel content = new JPanel(new BorderLayout(0, 20));
         content.setOpaque(false);
         content.add(createMetrics(), BorderLayout.NORTH);
-        content.add(createQueueCard(), BorderLayout.CENTER);
+
+        JPanel baris = new JPanel(new GridBagLayout());
+        baris.setOpaque(false);
+        GridBagConstraints kiri = new GridBagConstraints();
+        kiri.gridx = 0;
+        kiri.gridy = 0;
+        kiri.weightx = 0.62;
+        kiri.weighty = 1;
+        kiri.fill = GridBagConstraints.BOTH;
+        kiri.insets = new Insets(0, 0, 0, 20);
+        baris.add(createQueueCard(), kiri);
+
+        detail.setMinimumSize(new Dimension(380, 0));
+        GridBagConstraints kanan = new GridBagConstraints();
+        kanan.gridx = 1;
+        kanan.gridy = 0;
+        kanan.weightx = 0.38;
+        kanan.weighty = 1;
+        kanan.fill = GridBagConstraints.BOTH;
+        baris.add(detail, kanan);
+        content.add(baris, BorderLayout.CENTER);
         return content;
     }
 
     private JPanel createMetrics() {
-        JPanel metrics = new JPanel(new GridLayout(1, 4, 10, 0));
+        JPanel metrics = new JPanel(new GridLayout(1, 4, 20, 0));
         metrics.setOpaque(false);
         String[] labels = {"Menunggu", "Ditangani", "Dieskalasi", "Selesai"};
         String[] descriptions = {
@@ -133,46 +152,46 @@ public class AntreanPanel extends JPanel {
             Color background = index == 0 ? Tema.AKSEN_GELAP : Tema.KARTU;
             KartuPanel card = new KartuPanel(background);
             card.setLayout(new javax.swing.BoxLayout(card, javax.swing.BoxLayout.Y_AXIS));
-            card.setBorder(BorderFactory.createEmptyBorder(18, 20, 18, 20));
+            card.setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
             JLabel label = new JLabel(labels[index]);
             label.setAlignmentX(Component.CENTER_ALIGNMENT);
             label.setFont(Tema.FONT.deriveFont(Font.BOLD, 13f));
             label.setForeground(index == 0 ? new Color(202, 222, 207) : Tema.TEKS_REDUP);
             JLabel value = new JLabel("0");
             value.setAlignmentX(Component.CENTER_ALIGNMENT);
-            value.setFont(Tema.FONT.deriveFont(Font.BOLD, 34f));
+            value.setFont(Tema.FONT.deriveFont(Font.BOLD, 32f));
             value.setForeground(index == 0 ? Color.WHITE : Tema.TEKS);
             JLabel description = new JLabel(descriptions[index]);
             description.setAlignmentX(Component.CENTER_ALIGNMENT);
-            description.setFont(Tema.FONT.deriveFont(12f));
+            description.setFont(Tema.FONT.deriveFont(11f));
             description.setForeground(index == 0 ? new Color(202, 222, 207) : Tema.TEKS_REDUP);
             metricValues[index] = value;
             card.add(label);
-            card.add(javax.swing.Box.createVerticalStrut(8));
+            card.add(javax.swing.Box.createVerticalStrut(6));
             card.add(value);
-            card.add(javax.swing.Box.createVerticalStrut(5));
+            card.add(javax.swing.Box.createVerticalStrut(4));
             card.add(description);
             metrics.add(card);
         }
         return metrics;
     }
 
-    private JPanel createQueueCard() {
+    private KartuPanel createQueueCard() {
         KartuPanel card = new KartuPanel();
-        card.setLayout(new BorderLayout(0, 12));
-        card.setBorder(BorderFactory.createEmptyBorder(16, 16, 14, 16));
+        card.setMinimumSize(new Dimension(360, 0));
+        card.setLayout(new BorderLayout(0, 16));
+        card.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
 
         JPanel toolbar = new JPanel(new BorderLayout(10, 0));
         toolbar.setOpaque(false);
         JPanel filters = new JPanel(new GridLayout(1, 2, 8, 0));
         filters.setOpaque(false);
-        styleFilter(statusFilter);
-        styleFilter(riskFilter);
+        InputModern.gaya(statusFilter);
+        InputModern.gaya(riskFilter);
         filters.add(statusFilter);
         filters.add(riskFilter);
         TombolPrimer assign = new TombolPrimer("Tugaskan berikutnya");
         assign.addActionListener(event -> tugaskanBerikutnya());
-        exportCsv.addActionListener(event -> eksporCsv());
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
         actions.add(exportCsv);
@@ -180,7 +199,6 @@ public class AntreanPanel extends JPanel {
         toolbar.add(filters, BorderLayout.CENTER);
         toolbar.add(actions, BorderLayout.EAST);
 
-        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         JScrollPane tableScroll = new JScrollPane(table);
         tableScroll.setBorder(null);
         tableScroll.getViewport().setBackground(Tema.KARTU);
@@ -191,7 +209,7 @@ public class AntreanPanel extends JPanel {
         notification.setFont(Tema.FONT.deriveFont(12f));
         notification.setForeground(Tema.TEKS_REDUP);
 
-        JPanel body = new JPanel(new BorderLayout(0, 10));
+        JPanel body = new JPanel(new BorderLayout(0, 16));
         body.setOpaque(false);
         body.add(toolbar, BorderLayout.NORTH);
         body.add(hasil, BorderLayout.CENTER);
@@ -200,11 +218,8 @@ public class AntreanPanel extends JPanel {
         return card;
     }
 
-    private static void styleFilter(JComboBox<String> combo) {
-        InputModern.gaya(combo);
-    }
-
     private void refresh(int idToSelect) {
+        sedangMemuat = true;
         tableModel.setRowCount(0);
         StatusInsiden status = selectedStatus();
         TingkatRisiko risk = selectedRisk();
@@ -228,27 +243,33 @@ public class AntreanPanel extends JPanel {
             }
         }
         if (selectionRow >= 0) {
+            selectedId = idToSelect;
             table.setRowSelectionInterval(selectionRow, selectionRow);
+            detail.tampilkan(visibleIncidents.get(selectionRow));
         } else {
             selectedId = -1;
             table.clearSelection();
-            onSelected.accept(null);
+            detail.tampilkan(null);
         }
+        sedangMemuat = false;
+        perbaruiRingkasan();
+        hasil.revalidate();
+        hasil.repaint();
     }
 
     private void onRowSelected(ListSelectionEvent event) {
-        if (event.getValueIsAdjusting()) {
+        if (event.getValueIsAdjusting() || sedangMemuat) {
             return;
         }
         int row = table.getSelectedRow();
         if (row < 0 || row >= visibleIncidents.size()) {
             selectedId = -1;
-            onSelected.accept(null);
+            detail.tampilkan(null);
             return;
         }
         Insiden insiden = visibleIncidents.get(row);
         selectedId = insiden.getId();
-        onSelected.accept(insiden);
+        detail.tampilkan(insiden);
     }
 
     private StatusInsiden selectedStatus() {
@@ -271,7 +292,7 @@ public class AntreanPanel extends JPanel {
             notification.setText("Insiden #" + insiden.getId() + " ditugaskan ke "
                     + insiden.getAnalis().getNama() + ".");
             refresh(insiden.getId());
-            perbaruiRingkasan();
+            onChanged.run();
         } catch (InsidenTidakValidException | AnalisTidakTersediaException
                 | TransisiStatusTidakValidException | IllegalStateException ex) {
             notification.setForeground(Tema.RISIKO_KRITIS);

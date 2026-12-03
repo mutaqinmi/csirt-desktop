@@ -70,8 +70,17 @@ public class FiturLengkapTest {
                 "Laporan masuk ke status triase");
         check(insiden.getPlaybook().persenProgres(insiden) == 0,
                 "Progres playbook dimulai dari nol");
-        check(notifikasiRepository.semua.size() == 2,
-                "Laporan menghasilkan notifikasi untuk Pelapor dan SOC");
+        check(notifikasiRepository.semua.size() == 1
+                        && notifikasiRepository.semua.get(0).getPeranTujuan()
+                        == PeranPengguna.PETUGAS_SOC,
+                "Laporan baru hanya memberi notifikasi kepada SOC");
+        check(notifikasiRepository.semua.get(0).getPesan().contains(
+                        "#" + insiden.getId() + " · " + insiden.getJudul())
+                        && notifikasiRepository.semua.get(0).getPesan().contains(
+                                insiden.getTingkatRisiko().name())
+                        && notifikasiRepository.semua.get(0).getPesan().contains(
+                                insiden.getStatus().name()),
+                "Notifikasi menyertakan identitas insiden");
 
         manager.tugaskanInsidenBerikutnya();
         check(insiden.getAnalis() == analis, "Strategi memilih analis spesialis kategori");
@@ -121,7 +130,7 @@ public class FiturLengkapTest {
                 notifikasiRepository.untuk(PeranPengguna.PELAPOR, pelapor.getNama());
         List<Notifikasi> untukSoc =
                 notifikasiRepository.untuk(PeranPengguna.PETUGAS_SOC, null);
-        check(untukPelapor.size() == 12 && untukSoc.size() == 3,
+        check(untukPelapor.size() == 10 && untukSoc.size() == 4,
                 "Notifikasi peristiwa dan penerimanya sesuai alur");
         int belumDibaca = notifikasiRepository.jumlahBelumDibaca(
                 PeranPengguna.PELAPOR, pelapor.getNama());

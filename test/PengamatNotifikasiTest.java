@@ -57,12 +57,14 @@ public class PengamatNotifikasiTest {
                                 "emailPengirim", "sender@example.test",
                                 "kredensialTerkirim", "false")),
                 pelapor);
-        check(notifikasiRepository.semua.size() == 2,
-                "Laporan diterima memberi notifikasi ke Pelapor dan SOC");
+        check(notifikasiRepository.semua.size() == 1
+                        && notifikasiRepository.semua.get(0).getPeranTujuan()
+                        == PeranPengguna.PETUGAS_SOC,
+                "Laporan diterima hanya memberi notifikasi ke SOC");
         expect(TransisiStatusTidakValidException.class,
                 () -> manager.mintaInfo(
                         insiden.getId(), "Terlalu awal", new PetugasSOC(8, "Petugas")));
-        check(notifikasiRepository.semua.size() == 2,
+        check(notifikasiRepository.semua.size() == 1,
                 "Operasi yang gagal tidak membuat notifikasi");
 
         manager.tugaskanInsidenBerikutnya();
@@ -84,20 +86,18 @@ public class PengamatNotifikasiTest {
         manager.konfirmasi(insiden.getId(), true, null, pelapor);
 
         List<Notifikasi> notifikasi = notifikasiRepository.semua;
-        check(notifikasi.size() == 15, "Semua peristiwa BR-15 tercatat");
-        check(notifikasi.get(0).getPeranTujuan() == PeranPengguna.PELAPOR,
-                "Laporan diterima memberi tahu pelapor");
-        check(notifikasi.get(1).getPeranTujuan() == PeranPengguna.PETUGAS_SOC
-                        && notifikasi.get(1).getNamaPenerima() == null,
+        check(notifikasi.size() == 14, "Semua peristiwa aturan notifikasi tercatat");
+        check(notifikasi.get(0).getPeranTujuan() == PeranPengguna.PETUGAS_SOC
+                        && notifikasi.get(0).getNamaPenerima() == null,
                 "Laporan diterima memberi tahu SOC tanpa nama penerima");
-        check(notifikasi.get(4).getPeranTujuan() == PeranPengguna.PELAPOR,
+        check(notifikasi.get(3).getPeranTujuan() == PeranPengguna.PELAPOR,
                 "Permintaan informasi memberi tahu pelapor");
-        check(notifikasi.get(5).getPeranTujuan() == PeranPengguna.PETUGAS_SOC,
+        check(notifikasi.get(4).getPeranTujuan() == PeranPengguna.PETUGAS_SOC,
                 "Balasan informasi memberi tahu SOC");
-        check(notifikasi.get(10).getPeranTujuan() == PeranPengguna.PETUGAS_SOC,
+        check(notifikasi.get(9).getPeranTujuan() == PeranPengguna.PETUGAS_SOC,
                 "Penolakan konfirmasi memberi tahu SOC");
-        check(notifikasi.get(14).getPeranTujuan() == PeranPengguna.PELAPOR,
-                "Penutupan memberi tahu pelapor");
+        check(notifikasi.get(13).getPeranTujuan() == PeranPengguna.PETUGAS_SOC,
+                "Persetujuan penyelesaian memberi tahu SOC");
         check(notifikasi.stream().filter(n -> n.getPeranTujuan() == PeranPengguna.PELAPOR)
                         .allMatch(n -> n.getNamaPenerima().equals("Pelapor Asal")),
                 "Semua notifikasi pelapor memiliki penerima yang benar");

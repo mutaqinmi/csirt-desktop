@@ -91,6 +91,19 @@ public class SidebarItem extends JButton {
                     g2.drawLine(21, y, 31, y);
                 }
             }
+            case "notifikasi" -> {
+                g2.drawArc(15, centerY - 9, 17, 18, 0, 180);
+                g2.drawLine(15, centerY, 15, centerY + 5);
+                g2.drawLine(32, centerY, 32, centerY + 5);
+                g2.drawLine(15, centerY + 5, 32, centerY + 5);
+                g2.fillOval(21, centerY + 7, 5, 4);
+            }
+            case "tim" -> {
+                g2.drawOval(14, centerY - 9, 8, 8);
+                g2.drawOval(25, centerY - 7, 7, 7);
+                g2.drawArc(11, centerY - 1, 15, 13, 0, 180);
+                g2.drawArc(23, centerY, 13, 11, 0, 180);
+            }
             default -> g2.fillOval(19, centerY - 3, 8, 8);
         }
         g2.dispose();

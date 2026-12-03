@@ -4,6 +4,7 @@ import cyberrespond.model.MenuUtama;
 import cyberrespond.model.Pelapor;
 import cyberrespond.model.Pengguna;
 import cyberrespond.model.PetugasSOC;
+import cyberrespond.model.Notifikasi;
 import cyberrespond.service.InsidenManager;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -43,7 +44,7 @@ public class MainFrame extends javax.swing.JFrame {
         this.manager = Objects.requireNonNull(manager);
         this.sesi = Objects.requireNonNull(sesi);
         setDefaultCloseOperation(javax.swing.JFrame.EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(1000, 650));
+        setMinimumSize(new Dimension(1100, 700));
         setSize(1200, 760);
         setLocationRelativeTo(null);
         bangunTampilan(MenuUtama.BUAT_LAPORAN);
@@ -58,7 +59,7 @@ public class MainFrame extends javax.swing.JFrame {
         halaman = new JPanel(new java.awt.CardLayout());
         pengaturHalaman = (java.awt.CardLayout) halaman.getLayout();
         halaman.setBackground(Tema.LATAR);
-        halaman.setBorder(BorderFactory.createEmptyBorder(24, 26, 24, 26));
+        halaman.setBorder(BorderFactory.createEmptyBorder());
 
         for (MenuUtama menu : sesi.getPenggunaAktif().menuTersedia()) {
             halaman.add(createPage(menu), menu.name());
@@ -83,7 +84,7 @@ public class MainFrame extends javax.swing.JFrame {
         sidebar.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 0, 0, 1, Tema.GARIS),
                 BorderFactory.createEmptyBorder(28, 20, 20, 20)));
-        sidebar.setPreferredSize(new Dimension(250, 0));
+        sidebar.setPreferredSize(new Dimension(230, 0));
 
         JPanel brand = new JPanel(new GridLayout(0, 1, 0, 5));
         brand.setOpaque(false);
@@ -162,7 +163,8 @@ public class MainFrame extends javax.swing.JFrame {
             }
             case NOTIFIKASI -> {
                 notifikasiPanel = new NotifikasiPanel(
-                        manager, sesi.getPenggunaAktif(), this::perbaruiNotifikasi);
+                        manager, sesi.getPenggunaAktif(),
+                        this::bukaNotifikasi, this::perbaruiNotifikasi);
                 yield notifikasiPanel;
             }
             case TIM_ANALIS -> {
@@ -176,34 +178,8 @@ public class MainFrame extends javax.swing.JFrame {
     }
 
     private JPanel createAntreanPage(PetugasSOC petugas) {
-        DetailInsidenPanel detail = new DetailInsidenPanel(manager, petugas);
-        antreanPanel = new AntreanPanel(manager, detail::tampilkan);
-        detail.setOnChanged(ignored -> {
-            antreanPanel.refresh();
-            perbaruiNotifikasi();
-        });
-
-        antreanPanel.setMinimumSize(new Dimension(420, 0));
-        detail.setMinimumSize(new Dimension(300, 0));
-        detail.setPreferredSize(new Dimension(340, 0));
-        JPanel page = new JPanel(new GridBagLayout());
-        page.setOpaque(false);
-        GridBagConstraints left = new GridBagConstraints();
-        left.gridx = 0;
-        left.gridy = 0;
-        left.weightx = 0.62;
-        left.weighty = 1;
-        left.fill = GridBagConstraints.BOTH;
-        left.insets = new Insets(0, 0, 0, 20);
-        page.add(antreanPanel, left);
-        GridBagConstraints right = new GridBagConstraints();
-        right.gridx = 1;
-        right.gridy = 0;
-        right.weightx = 0.38;
-        right.weighty = 1;
-        right.fill = GridBagConstraints.BOTH;
-        page.add(detail, right);
-        return page;
+        antreanPanel = new AntreanPanel(manager, petugas, this::perbaruiNotifikasi);
+        return antreanPanel;
     }
 
     private static String ikonMenu(MenuUtama menu) {
@@ -211,7 +187,8 @@ public class MainFrame extends javax.swing.JFrame {
             case BUAT_LAPORAN -> "laporan";
             case LAPORAN_SAYA -> "riwayat";
             case ANTREAN -> "antrean";
-            case NOTIFIKASI, TIM_ANALIS -> "lainnya";
+            case NOTIFIKASI -> "notifikasi";
+            case TIM_ANALIS -> "tim";
         };
     }
 
@@ -277,6 +254,17 @@ public class MainFrame extends javax.swing.JFrame {
         if (pengguna != null) {
             sesi.setPenggunaAktif(pengguna);
             bangunTampilan(pengguna.menuTersedia().get(0));
+        }
+    }
+
+    private void bukaNotifikasi(Notifikasi notifikasi) {
+        perbaruiNotifikasi();
+        if (sesi.getPenggunaAktif() instanceof PetugasSOC) {
+            tampilkan(MenuUtama.ANTREAN);
+            antreanPanel.pilihInsiden(notifikasi.getIdInsiden());
+        } else {
+            tampilkan(MenuUtama.LAPORAN_SAYA);
+            laporanSayaPage.pilihInsiden(notifikasi.getIdInsiden());
         }
     }
 

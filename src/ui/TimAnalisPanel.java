@@ -23,19 +23,18 @@ import ui.komponen.EmptyState;
 import ui.komponen.KartuPanel;
 import ui.komponen.InputModern;
 
-public class TimAnalisPanel extends JPanel {
+public class TimAnalisPanel extends HalamanPanel {
 
     private final InsidenManager manager;
     private final JComboBox<StrategiPenugasan> strategi = new JComboBox<>();
     private final JLabel deskripsiStrategi = new JLabel(" ");
-    private final JPanel daftarKartu = new JPanel(new GridLayout(0, 2, 14, 14));
+    private final JPanel daftarKartu = new JPanel(new GridLayout(0, 2, 20, 20));
 
     public TimAnalisPanel(InsidenManager manager) {
-        super(new BorderLayout(0, 18));
+        super("Tim Analis", "Spesialisasi, kapasitas, dan beban tugas aktif analis.");
         this.manager = Objects.requireNonNull(manager);
         setOpaque(false);
-        add(createHeading(), BorderLayout.NORTH);
-        add(createBody(), BorderLayout.CENTER);
+        setIsi(createBody());
         strategi.addActionListener(event -> pilihStrategi());
         refresh();
     }
@@ -54,22 +53,8 @@ public class TimAnalisPanel extends JPanel {
         pilihStrategiTersimpan();
     }
 
-    private JPanel createHeading() {
-        JPanel heading = new JPanel(new GridLayout(0, 1, 0, 5));
-        heading.setOpaque(false);
-        JLabel title = new JLabel("Tim Analis");
-        title.setFont(Tema.judulFont(32));
-        title.setForeground(Tema.TEKS);
-        JLabel subtitle = new JLabel("Spesialisasi, kapasitas, dan beban tugas aktif analis.");
-        subtitle.setFont(Tema.FONT.deriveFont(14f));
-        subtitle.setForeground(Tema.TEKS_REDUP);
-        heading.add(title);
-        heading.add(subtitle);
-        return heading;
-    }
-
     private JPanel createBody() {
-        JPanel body = new JPanel(new BorderLayout(0, 14));
+        JPanel body = new JPanel(new BorderLayout(0, 20));
         body.setOpaque(false);
         body.add(createStrategyCard(), BorderLayout.NORTH);
 

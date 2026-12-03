@@ -5,6 +5,7 @@ import cyberrespond.exception.TransisiStatusTidakValidException;
 import cyberrespond.model.Insiden;
 import cyberrespond.model.KategoriAncaman;
 import cyberrespond.model.Pelapor;
+import cyberrespond.service.DetailLaporan;
 import cyberrespond.service.FormLaporan;
 import cyberrespond.service.InsidenManager;
 import java.awt.BorderLayout;
@@ -17,12 +18,17 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import javax.swing.text.AbstractDocument;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.DocumentFilter;
+import javax.swing.text.JTextComponent;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -31,9 +37,10 @@ import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import ui.komponen.KartuPanel;
 import ui.komponen.InputModern;
+import ui.komponen.PanelScrollable;
 import ui.komponen.TombolPrimer;
 
-public class FormLaporPanel extends JPanel {
+public class FormLaporPanel extends HalamanPanel {
 
     private final InsidenManager manager;
     private final Consumer<String> onSubmitted;
@@ -49,7 +56,8 @@ public class FormLaporPanel extends JPanel {
             new String[]{"Pilih nilai", "1", "2", "3", "4", "5"});
     private final JTextArea deskripsi = new JTextArea(4, 30);
     private final JPanel categoryFields = new JPanel(new GridBagLayout());
-    private final Map<String, Component> detailInputs = new LinkedHashMap<>();
+    private final Map<DetailLaporan, Component> detailInputs = new LinkedHashMap<>();
+    private final Map<DetailLaporan, JLabel> detailErrors = new LinkedHashMap<>();
     private final JLabel notification = new JLabel(" ");
 
     public FormLaporPanel(InsidenManager manager, Consumer<String> onSubmitted) {
@@ -58,7 +66,7 @@ public class FormLaporPanel extends JPanel {
 
     public FormLaporPanel(
             InsidenManager manager, Consumer<String> onSubmitted, Pelapor pelaporAktif) {
-        super(new BorderLayout(0, 20));
+        super("Buat Laporan", "Laporkan insiden agar dapat segera ditinjau oleh Petugas SOC.");
         this.manager = Objects.requireNonNull(manager);
         this.onSubmitted = Objects.requireNonNull(onSubmitted);
         this.pelaporAktif = pelaporAktif;
@@ -77,35 +85,22 @@ public class FormLaporPanel extends JPanel {
         InputModern.gaya(kemungkinan);
         InputModern.gaya(deskripsi);
 
-        add(createHeading(), BorderLayout.NORTH);
-        add(createBody(), BorderLayout.CENTER);
+        setIsi(createBody());
         kategori.addActionListener(event -> muatDetailKategori());
         muatDetailKategori();
     }
 
-    private JPanel createHeading() {
-        JPanel heading = new JPanel(new BorderLayout(0, 5));
-        heading.setOpaque(false);
-        JLabel title = new JLabel("Buat Laporan");
-        title.setFont(Tema.judulFont(32));
-        title.setForeground(Tema.TEKS);
-        JLabel subtitle = new JLabel("Laporkan insiden agar dapat segera ditinjau oleh Petugas SOC.");
-        subtitle.setFont(Tema.FONT.deriveFont(14f));
-        subtitle.setForeground(Tema.TEKS_REDUP);
-        heading.add(title, BorderLayout.NORTH);
-        heading.add(subtitle, BorderLayout.CENTER);
-        return heading;
-    }
-
     private JScrollPane createBody() {
-        JPanel body = new JPanel();
+        PanelScrollable body = new PanelScrollable();
         body.setOpaque(false);
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
         body.add(createFormCard());
-        body.add(Box.createVerticalStrut(18));
+        body.add(Box.createVerticalStrut(20));
         body.add(createCategoryCard());
 
-        JScrollPane scroll = new JScrollPane(body);
+        JScrollPane scroll = new JScrollPane(
+                body, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setBorder(null);
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
@@ -221,6 +216,8 @@ public class FormLaporPanel extends JPanel {
     private void muatDetailKategori() {
         categoryFields.removeAll();
         detailInputs.clear();
+        detailErrors.clear();
+        notification.setText(" ");
         KategoriAncaman terpilih = kategoriTerpilih();
         if (terpilih == null) {
             JLabel petunjuk = new JLabel("Pilih kategori untuk menampilkan detail yang diperlukan.");
@@ -229,20 +226,20 @@ public class FormLaporPanel extends JPanel {
         } else {
             switch (terpilih) {
                 case MALWARE -> {
-                    tambahInputAngka("jumlahPerangkatTerinfeksi", "Perangkat terinfeksi");
-                    tambahInputBoolean("ransomware", "Ransomware");
+                    tambahInputAngka(DetailLaporan.JUMLAH_PERANGKAT_TERINFEKSI);
+                    tambahInputBoolean(DetailLaporan.RANSOMWARE);
                 }
                 case PHISHING -> {
-                    tambahInputTeks("emailPengirim", "Email pengirim");
-                    tambahInputBoolean("kredensialTerkirim", "Kredensial sudah terkirim");
+                    tambahInputTeks(DetailLaporan.EMAIL_PENGIRIM);
+                    tambahInputBoolean(DetailLaporan.KREDENSIAL_TERKIRIM);
                 }
                 case DDOS -> {
-                    tambahInputAngka("trafikPuncakMbps", "Trafik puncak (Mbps)");
-                    tambahInputAngka("durasiMenit", "Durasi (menit)");
+                    tambahInputAngka(DetailLaporan.TRAFIK_PUNCAK_MBPS);
+                    tambahInputAngka(DetailLaporan.DURASI_MENIT);
                 }
                 case KEBOCORAN_DATA -> {
-                    tambahInputAngka("jumlahRecordBocor", "Jumlah record bocor");
-                    tambahInputBoolean("dataSensitif", "Mengandung data sensitif");
+                    tambahInputAngka(DetailLaporan.JUMLAH_RECORD_BOCOR);
+                    tambahInputBoolean(DetailLaporan.DATA_SENSITIF);
                 }
             }
         }
@@ -250,45 +247,77 @@ public class FormLaporPanel extends JPanel {
         categoryFields.repaint();
     }
 
-    private void tambahInputAngka(String key, String label) {
-        tambahInput(key, label, new JTextField());
+    private void tambahInputAngka(DetailLaporan detail) {
+        JTextField input = new JTextField();
+        ((AbstractDocument) input.getDocument()).setDocumentFilter(new FilterDigit());
+        tambahInput(detail, input);
     }
 
-    private void tambahInputTeks(String key, String label) {
-        tambahInput(key, label, new JTextField());
+    private void tambahInputTeks(DetailLaporan detail) {
+        tambahInput(detail, new JTextField());
     }
 
-    private void tambahInputBoolean(String key, String teks) {
-        JCheckBox checkBox = new JCheckBox(teks);
+    private void tambahInputBoolean(DetailLaporan detail) {
+        JCheckBox checkBox = new JCheckBox(detail.getLabel());
         checkBox.setOpaque(false);
         checkBox.setFont(Tema.FONT);
         checkBox.setForeground(Tema.TEKS);
-        tambahInput(key, teks, checkBox);
+        tambahInput(detail, checkBox);
     }
 
-    private void tambahInput(String key, String label, Component input) {
+    private void tambahInput(DetailLaporan detail, Component input) {
         GridBagConstraints constraints = new GridBagConstraints();
         constraints.gridy = detailInputs.size();
         constraints.insets = new Insets(4, 0, 4, 16);
         constraints.anchor = GridBagConstraints.WEST;
+        JPanel inputArea = new JPanel(new BorderLayout(0, 4));
+        inputArea.setOpaque(false);
+        JLabel error = new JLabel(" ");
+        error.setFont(Tema.FONT.deriveFont(11f));
+        error.setForeground(Tema.RISIKO_KRITIS);
+        inputArea.add(input, BorderLayout.CENTER);
+        inputArea.add(error, BorderLayout.SOUTH);
+        detailErrors.put(detail, error);
+        if (input instanceof JTextComponent text) {
+            text.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+                @Override
+                public void insertUpdate(javax.swing.event.DocumentEvent event) {
+                    hapusKesalahan(detail, input);
+                }
+
+                @Override
+                public void removeUpdate(javax.swing.event.DocumentEvent event) {
+                    hapusKesalahan(detail, input);
+                }
+
+                @Override
+                public void changedUpdate(javax.swing.event.DocumentEvent event) {
+                    hapusKesalahan(detail, input);
+                }
+            });
+        } else if (input instanceof JCheckBox checkBox) {
+            checkBox.addActionListener(event -> hapusKesalahan(detail, input));
+        }
         if (input instanceof JCheckBox) {
             constraints.gridx = 0;
             constraints.gridwidth = 2;
-            categoryFields.add(input, constraints);
+            constraints.weightx = 1;
+            constraints.fill = GridBagConstraints.HORIZONTAL;
+            categoryFields.add(inputArea, constraints);
         } else {
             constraints.gridx = 0;
             constraints.gridwidth = 1;
-            JLabel labelComponent = new JLabel(label);
+            JLabel labelComponent = new JLabel(detail.getLabel());
             labelComponent.setFont(Tema.FONT.deriveFont(13f));
-            labelComponent.setForeground(Tema.TEKS_REDUP);
+            labelComponent.setForeground(Tema.TEKS);
             categoryFields.add(labelComponent, constraints);
             constraints.gridx = 1;
             constraints.weightx = 1;
             constraints.fill = GridBagConstraints.HORIZONTAL;
-            categoryFields.add(input, constraints);
+            categoryFields.add(inputArea, constraints);
             styleInput(input);
         }
-        detailInputs.put(key, input);
+        detailInputs.put(detail, input);
     }
 
     private void kirimLaporan() {
@@ -314,21 +343,47 @@ public class FormLaporPanel extends JPanel {
             onSubmitted.accept(pelapor.getNama());
         } catch (InsidenTidakValidException | TransisiStatusTidakValidException
                 | IllegalStateException ex) {
-            notification.setForeground(Tema.RISIKO_KRITIS);
-            notification.setText(ex.getMessage());
+            if (!tampilkanKesalahanDetail(ex.getMessage())) {
+                notification.setForeground(Tema.RISIKO_KRITIS);
+                notification.setText(ex.getMessage());
+            }
         }
     }
 
     private Map<String, String> bacaDetail() {
         Map<String, String> detail = new LinkedHashMap<>();
-        detailInputs.forEach((key, input) -> {
+        detailInputs.forEach((kunci, input) -> {
             if (input instanceof JCheckBox checkBox) {
-                detail.put(key, Boolean.toString(checkBox.isSelected()));
+                detail.put(kunci.getKunci(), Boolean.toString(checkBox.isSelected()));
             } else if (input instanceof JTextField textField) {
-                detail.put(key, textField.getText());
+                detail.put(kunci.getKunci(), textField.getText());
             }
         });
         return detail;
+    }
+
+    private boolean tampilkanKesalahanDetail(String pesan) {
+        for (Map.Entry<DetailLaporan, Component> entri : detailInputs.entrySet()) {
+            DetailLaporan detail = entri.getKey();
+            if (pesan.contains(detail.getLabel())) {
+                JLabel error = detailErrors.get(detail);
+                error.setText(pesan);
+                if (entri.getValue() instanceof JComponent component) {
+                    component.putClientProperty("JComponent.outline", "error");
+                    component.requestFocusInWindow();
+                }
+                notification.setText(" ");
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void hapusKesalahan(DetailLaporan detail, Component input) {
+        detailErrors.get(detail).setText(" ");
+        if (input instanceof JComponent component) {
+            component.putClientProperty("JComponent.outline", null);
+        }
     }
 
     private static int nilaiPilihan(JComboBox<String> pilihan, String nama)
@@ -354,6 +409,25 @@ public class FormLaporPanel extends JPanel {
             InputModern.gaya(textField);
         } else if (component instanceof JComboBox<?> comboBox) {
             InputModern.gaya(comboBox);
+        }
+    }
+
+    private static final class FilterDigit extends DocumentFilter {
+
+        @Override
+        public void insertString(FilterBypass bypass, int offset, String text,
+                javax.swing.text.AttributeSet attributes) throws BadLocationException {
+            if (text == null || text.matches("[0-9]*")) {
+                super.insertString(bypass, offset, text, attributes);
+            }
+        }
+
+        @Override
+        public void replace(FilterBypass bypass, int offset, int length, String text,
+                javax.swing.text.AttributeSet attributes) throws BadLocationException {
+            if (text == null || text.matches("[0-9]*")) {
+                super.replace(bypass, offset, length, text, attributes);
+            }
         }
     }
 }
