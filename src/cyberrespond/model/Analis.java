@@ -4,14 +4,20 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 public abstract class Analis implements DapatDitugaskan {
 
     private final int id;
     private final String nama;
+    private final Set<KategoriAncaman> spesialisasi;
     private final List<Insiden> tugasAktif = new ArrayList<>();
 
     protected Analis(int id, String nama) {
+        this(id, nama, Set.of());
+    }
+
+    protected Analis(int id, String nama, Set<KategoriAncaman> spesialisasi) {
         if (id < 0) {
             throw new IllegalArgumentException("ID analis tidak boleh negatif.");
         }
@@ -20,6 +26,8 @@ public abstract class Analis implements DapatDitugaskan {
         if (this.nama.isEmpty()) {
             throw new IllegalArgumentException("Nama analis wajib diisi.");
         }
+        this.spesialisasi = Set.copyOf(
+                Objects.requireNonNull(spesialisasi, "Spesialisasi wajib diisi."));
     }
 
     public abstract int kapasitasMaks();
@@ -60,6 +68,14 @@ public abstract class Analis implements DapatDitugaskan {
 
     public String getNama() {
         return nama;
+    }
+
+    public Set<KategoriAncaman> getSpesialisasi() {
+        return spesialisasi;
+    }
+
+    public boolean menguasai(KategoriAncaman kategori) {
+        return kategori != null && spesialisasi.contains(kategori);
     }
 
     public List<Insiden> getTugasAktif() {
