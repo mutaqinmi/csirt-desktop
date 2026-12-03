@@ -22,6 +22,8 @@ import java.util.PriorityQueue;
 
 public class InsidenManager {
 
+    private static final List<StrategiPenugasan> STRATEGI_PENUGASAN =
+            List.of(new BebanTerendah(), new Spesialisasi());
     private final PriorityQueue<Insiden> antrean = new PriorityQueue<>();
     private final Map<Integer, Insiden> daftarInsiden = new HashMap<>();
     private final InsidenRepository insidenRepository;
@@ -79,6 +81,18 @@ public class InsidenManager {
             analis.pulihkanTugasAktif(tugasAktif.getOrDefault(analis.getId(), List.of()));
         }
         this.factory = new InsidenFactory(idBerikutnya);
+    }
+
+    public void setStrategiPenugasan(StrategiPenugasan strategi) {
+        layananPenugasan.setStrategi(strategi);
+    }
+
+    public StrategiPenugasan getStrategiPenugasan() {
+        return layananPenugasan.getStrategi();
+    }
+
+    public List<StrategiPenugasan> daftarStrategi() {
+        return STRATEGI_PENUGASAN;
     }
 
     public Insiden laporInsiden(FormLaporan form, Pelapor pelapor)
