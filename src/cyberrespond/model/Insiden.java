@@ -78,6 +78,8 @@ public abstract class Insiden implements Comparable<Insiden> {
 
     public abstract KategoriAncaman getKategori();
 
+    public abstract Playbook getPlaybook();
+
     public abstract List<JenisTindakan> rekomendasiTindakan();
 
     protected int hitungSkorDasar() {
