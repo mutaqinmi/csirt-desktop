@@ -75,7 +75,8 @@ public abstract class Analis implements DapatDitugaskan {
             if (insiden == null || insiden.getAnalis() == null
                     || insiden.getAnalis().getId() != id
                     || (insiden.getStatus() != StatusInsiden.DITUGASKAN
-                    && insiden.getStatus() != StatusInsiden.DALAM_PENANGANAN)) {
+                    && insiden.getStatus() != StatusInsiden.DALAM_PENANGANAN
+                    && insiden.getStatus() != StatusInsiden.MENUNGGU_INFO)) {
                 throw new IllegalArgumentException("Data tugas aktif analis tidak valid.");
             }
         }

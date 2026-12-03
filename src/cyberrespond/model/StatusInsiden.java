@@ -6,7 +6,10 @@ public enum StatusInsiden {
     DITUGASKAN,
     DALAM_PENANGANAN,
     DIESKALASI,
-    SELESAI;
+    MENUNGGU_INFO,
+    SELESAI,
+    DITUTUP,
+    DIBUKA_KEMBALI;
 
     public boolean bolehKe(StatusInsiden tujuan) {
         if (tujuan == null || tujuan == this) {
@@ -17,9 +20,13 @@ public enum StatusInsiden {
             case BARU -> tujuan == DITRIAGE;
             case DITRIAGE -> tujuan == DITUGASKAN;
             case DITUGASKAN -> tujuan == DALAM_PENANGANAN || tujuan == DIESKALASI;
-            case DALAM_PENANGANAN -> tujuan == SELESAI || tujuan == DIESKALASI;
+            case DALAM_PENANGANAN ->
+                tujuan == SELESAI || tujuan == DIESKALASI || tujuan == MENUNGGU_INFO;
             case DIESKALASI -> tujuan == DITUGASKAN;
-            case SELESAI -> false;
+            case MENUNGGU_INFO -> tujuan == DALAM_PENANGANAN;
+            case SELESAI -> tujuan == DITUTUP || tujuan == DIBUKA_KEMBALI;
+            case DITUTUP -> false;
+            case DIBUKA_KEMBALI -> tujuan == DITUGASKAN;
         };
     }
 }
