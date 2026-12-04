@@ -38,6 +38,11 @@ public class InsidenKebocoranData extends Insiden {
     }
 
     @Override
+    public Playbook getPlaybook() {
+        return new PlaybookKebocoranData();
+    }
+
+    @Override
     public List<JenisTindakan> rekomendasiTindakan() {
         return List.of(
                 JenisTindakan.RESET_KREDENSIAL,

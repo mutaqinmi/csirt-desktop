@@ -41,8 +41,14 @@ public class Badge extends JLabel {
                     new Color(255, 242, 204), new Color(144, 99, 0));
             case DIESKALASI -> new Badge(status.name(),
                     new Color(255, 232, 218), Tema.RISIKO_TINGGI);
+            case MENUNGGU_INFO -> new Badge(status.name(),
+                    new Color(255, 242, 204), new Color(144, 99, 0));
             case SELESAI -> new Badge(status.name(),
                     new Color(225, 244, 232), Tema.RISIKO_RENDAH);
+            case DITUTUP -> new Badge(status.name(),
+                    new Color(231, 240, 234), Tema.TEKS_REDUP);
+            case DIBUKA_KEMBALI -> new Badge(status.name(),
+                    new Color(255, 232, 218), Tema.RISIKO_TINGGI);
         };
     }
 

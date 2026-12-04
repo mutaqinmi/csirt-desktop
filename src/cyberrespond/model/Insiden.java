@@ -78,6 +78,8 @@ public abstract class Insiden implements Comparable<Insiden> {
 
     public abstract KategoriAncaman getKategori();
 
+    public abstract Playbook getPlaybook();
+
     public abstract List<JenisTindakan> rekomendasiTindakan();
 
     protected int hitungSkorDasar() {
@@ -127,7 +129,9 @@ public abstract class Insiden implements Comparable<Insiden> {
         if (tingkatRisiko == null) {
             throw new InsidenTidakValidException("Insiden harus melalui triase sebelum ditugaskan.");
         }
-        if (status != StatusInsiden.DITRIAGE && status != StatusInsiden.DIESKALASI) {
+        if (status != StatusInsiden.DITRIAGE
+                && status != StatusInsiden.DIESKALASI
+                && status != StatusInsiden.DIBUKA_KEMBALI) {
             throw new InsidenTidakValidException("Status insiden belum dapat ditugaskan.");
         }
         if (!analis.tersedia()) {
@@ -137,9 +141,13 @@ public abstract class Insiden implements Comparable<Insiden> {
             throw new InsidenTidakValidException("Level analis tidak sesuai dengan tingkat risiko.");
         }
 
+        boolean penugasanUlang = status == StatusInsiden.DIBUKA_KEMBALI;
         analis.terimaTugas(this);
         this.analis = analis;
         ubahStatus(StatusInsiden.DITUGASKAN, "SISTEM", "Ditugaskan ke " + analis.getNama());
+        if (penugasanUlang) {
+            ringkasanPenyelesaian = null;
+        }
     }
 
     public void lepaskanAnalis() {
@@ -212,19 +220,23 @@ public abstract class Insiden implements Comparable<Insiden> {
             throw new InsidenTidakValidException("Insiden baru tidak boleh memiliki triase atau riwayat.");
         }
         boolean membutuhkanAnalis = status == StatusInsiden.DITUGASKAN
-                || status == StatusInsiden.DALAM_PENANGANAN;
+                || status == StatusInsiden.DALAM_PENANGANAN
+                || status == StatusInsiden.MENUNGGU_INFO;
         if (membutuhkanAnalis != (analis != null)) {
             throw new InsidenTidakValidException("Analis tersimpan tidak sesuai dengan status insiden.");
         }
-        if (status == StatusInsiden.SELESAI
+        boolean sudahDiselesaikan = status == StatusInsiden.SELESAI
+                || status == StatusInsiden.DITUTUP
+                || status == StatusInsiden.DIBUKA_KEMBALI;
+        if (sudahDiselesaikan
                 && (ringkasanPenyelesaian == null || ringkasanPenyelesaian.trim().isEmpty()
                 || tindakan.isEmpty())) {
             throw new InsidenTidakValidException(
                     "Insiden selesai harus memiliki ringkasan dan minimal satu tindakan.");
         }
-        if (status != StatusInsiden.SELESAI && ringkasanPenyelesaian != null) {
+        if (!sudahDiselesaikan && ringkasanPenyelesaian != null) {
             throw new InsidenTidakValidException(
-                    "Ringkasan penyelesaian hanya boleh ada pada insiden selesai.");
+                    "Ringkasan penyelesaian hanya boleh ada pada insiden yang selesai.");
         }
 
         StatusInsiden statusRiwayat = StatusInsiden.BARU;

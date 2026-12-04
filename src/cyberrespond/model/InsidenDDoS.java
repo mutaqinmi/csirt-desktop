@@ -39,6 +39,11 @@ public class InsidenDDoS extends Insiden {
     }
 
     @Override
+    public Playbook getPlaybook() {
+        return new PlaybookDDoS();
+    }
+
+    @Override
     public List<JenisTindakan> rekomendasiTindakan() {
         return List.of(
                 JenisTindakan.AKTIFKAN_RATE_LIMIT,

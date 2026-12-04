@@ -37,6 +37,11 @@ public class InsidenPhishing extends Insiden {
     }
 
     @Override
+    public Playbook getPlaybook() {
+        return new PlaybookPhishing();
+    }
+
+    @Override
     public List<JenisTindakan> rekomendasiTindakan() {
         return List.of(
                 JenisTindakan.RESET_KREDENSIAL,

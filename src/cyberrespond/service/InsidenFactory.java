@@ -58,8 +58,8 @@ public class InsidenFactory {
                     form.getDampak(),
                     form.getKemungkinan(),
                     pelapor,
-                    bilangan(form, "jumlahPerangkatTerinfeksi"),
-                    parseBoolean(form, "ransomware"));
+                    bilangan(form, DetailLaporan.JUMLAH_PERANGKAT_TERINFEKSI),
+                    parseBoolean(form, DetailLaporan.RANSOMWARE));
             case PHISHING -> new InsidenPhishing(
                     id,
                     form.getJudul(),
@@ -67,8 +67,8 @@ public class InsidenFactory {
                     form.getDampak(),
                     form.getKemungkinan(),
                     pelapor,
-                    teks(form, "emailPengirim"),
-                    parseBoolean(form, "kredensialTerkirim"));
+                    teks(form, DetailLaporan.EMAIL_PENGIRIM),
+                    parseBoolean(form, DetailLaporan.KREDENSIAL_TERKIRIM));
             case DDOS -> new InsidenDDoS(
                     id,
                     form.getJudul(),
@@ -76,8 +76,8 @@ public class InsidenFactory {
                     form.getDampak(),
                     form.getKemungkinan(),
                     pelapor,
-                    bilangan(form, "trafikPuncakMbps"),
-                    bilangan(form, "durasiMenit"));
+                    bilangan(form, DetailLaporan.TRAFIK_PUNCAK_MBPS),
+                    bilangan(form, DetailLaporan.DURASI_MENIT));
             case KEBOCORAN_DATA -> new InsidenKebocoranData(
                     id,
                     form.getJudul(),
@@ -85,8 +85,8 @@ public class InsidenFactory {
                     form.getDampak(),
                     form.getKemungkinan(),
                     pelapor,
-                    bilangan(form, "jumlahRecordBocor"),
-                    parseBoolean(form, "dataSensitif"));
+                    bilangan(form, DetailLaporan.JUMLAH_RECORD_BOCOR),
+                    parseBoolean(form, DetailLaporan.DATA_SENSITIF));
         };
         return insiden;
     }
@@ -113,20 +113,20 @@ public class InsidenFactory {
 
         switch (form.getKategori()) {
             case MALWARE -> {
-                bilangan(form, "jumlahPerangkatTerinfeksi");
-                parseBoolean(form, "ransomware");
+                bilangan(form, DetailLaporan.JUMLAH_PERANGKAT_TERINFEKSI);
+                parseBoolean(form, DetailLaporan.RANSOMWARE);
             }
             case PHISHING -> {
-                teks(form, "emailPengirim");
-                parseBoolean(form, "kredensialTerkirim");
+                teks(form, DetailLaporan.EMAIL_PENGIRIM);
+                parseBoolean(form, DetailLaporan.KREDENSIAL_TERKIRIM);
             }
             case DDOS -> {
-                bilangan(form, "trafikPuncakMbps");
-                bilangan(form, "durasiMenit");
+                bilangan(form, DetailLaporan.TRAFIK_PUNCAK_MBPS);
+                bilangan(form, DetailLaporan.DURASI_MENIT);
             }
             case KEBOCORAN_DATA -> {
-                bilangan(form, "jumlahRecordBocor");
-                parseBoolean(form, "dataSensitif");
+                bilangan(form, DetailLaporan.JUMLAH_RECORD_BOCOR);
+                parseBoolean(form, DetailLaporan.DATA_SENSITIF);
             }
         }
     }
@@ -137,40 +137,41 @@ public class InsidenFactory {
         }
     }
 
-    private static String teks(FormLaporan form, String kunci)
+    private static String teks(FormLaporan form, DetailLaporan detail)
             throws InsidenTidakValidException {
-        String nilai = form.getDetail().get(kunci);
+        String nilai = form.getDetail().get(detail.getKunci());
         if (nilai == null || nilai.trim().isEmpty()) {
-            throw new InsidenTidakValidException("Detail laporan wajib diisi: " + kunci + ".");
+            throw new InsidenTidakValidException(detail.getLabel() + " wajib diisi.");
         }
         return nilai.trim();
     }
 
-    private static int bilangan(FormLaporan form, String kunci)
+    private static int bilangan(FormLaporan form, DetailLaporan detail)
             throws InsidenTidakValidException {
-        String nilai = form.getDetail().get(kunci);
+        String nilai = form.getDetail().get(detail.getKunci());
         if (nilai == null || nilai.trim().isEmpty()) {
-            throw new InsidenTidakValidException("Detail laporan wajib diisi: " + kunci + ".");
+            throw new InsidenTidakValidException(detail.getLabel() + " wajib diisi.");
         }
         try {
             int hasil = Integer.parseInt(nilai.trim());
             if (hasil < 0) {
                 throw new InsidenTidakValidException(
-                        "Detail laporan tidak boleh negatif: " + kunci + ".");
+                        detail.getLabel() + " tidak boleh negatif.");
             }
             return hasil;
         } catch (NumberFormatException ex) {
             throw new InsidenTidakValidException(
-                    "Detail laporan harus berupa bilangan bulat: " + kunci + ".");
+                    detail.getLabel()
+                    + " harus berupa bilangan bulat (contoh: 3).");
         }
     }
 
-    private static boolean parseBoolean(FormLaporan form, String kunci)
+    private static boolean parseBoolean(FormLaporan form, DetailLaporan detail)
             throws InsidenTidakValidException {
-        String nilai = form.getDetail().get(kunci);
+        String nilai = form.getDetail().get(detail.getKunci());
         if (nilai == null || (!nilai.equalsIgnoreCase("true") && !nilai.equalsIgnoreCase("false"))) {
             throw new InsidenTidakValidException(
-                    "Detail laporan harus bernilai true atau false: " + kunci + ".");
+                    detail.getLabel() + " wajib dipilih.");
         }
         return Boolean.parseBoolean(nilai);
     }
