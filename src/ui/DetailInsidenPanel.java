@@ -160,7 +160,7 @@ public class DetailInsidenPanel extends JPanel {
             aturTeksBerbaris(timeline, teksRiwayat(insiden), 2, 42);
             aturTeksBerbaris(analyst, analyst.getText(), 1, 25);
             aturTeksBerbaris(reporter, reporter.getText(), 1, 25);
-            for (JenisTindakan jenis : insiden.rekomendasiTindakan()) {
+            for (JenisTindakan jenis : JenisTindakan.values()) {
                 actionType.addItem(jenis);
             }
         }
